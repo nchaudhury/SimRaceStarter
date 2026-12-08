@@ -1,0 +1,42 @@
+{
+  "settings": { "port": 47800, "delayMs": 1500 },
+  "apps": [
+    {
+      "id": "simhub", "name": "SimHub",
+      "path": "%ProgramFiles(x86)%\\SimHub\\SimHubWPF.exe", "find": "*SimHub*", "process": "SimHubWPF",
+      "resend": true,
+      "notes": "-switchgame <GameCode> (AssettoCorsa, FH5, BeamNgDrive, IRacing, LMU...) selects the game; a second launch forwards it to the running SimHub. Also -minimize, -triggeraction <name>."
+    },
+    {
+      "id": "simucube", "name": "Simucube Tuner",
+      "find": "*Simucube*Tuner*", "process": "sc-tuner",
+      "configDirs": ["%LOCALAPPDATA%\\Simucube\\Tuner\\profiles\\local"],
+      "resend": true,
+      "notes": "--tray --load <profile-uuid> switches the wheelbase profile, also while Tuner runs. UUID = file name of the .tdp under %LOCALAPPDATA%\\Simucube\\Tuner\\profiles\\local\\<device>\\."
+    },
+    {
+      "id": "crewchief", "name": "CrewChief",
+      "find": "*CrewChief*", "process": "CrewChiefV4",
+      "configDirs": ["%USERPROFILE%\\Documents\\CrewChiefV4"],
+      "notes": "-game <GAME> -profile \"<name>\" (profiles: Documents\\CrewChiefV4\\Profiles). -c_exit closes it."
+    }
+  ],
+  "games": [
+    { "id": "ac", "name": "Assetto Corsa", "launch": "steam://rungameid/244210", "process": "acs", "admin": false },
+    { "id": "beamng", "name": "BeamNG.drive", "launch": "steam://rungameid/284160", "process": "BeamNG.drive|BeamNG.drive.x64", "admin": false }
+  ],
+  "groups": [
+    {
+      "id": "ac", "name": "Assetto Corsa", "game": "ac", "launchGame": true, "color": "#e10600",
+      "apps": [
+        { "id": "simhub", "args": "-switchgame AssettoCorsa" },
+        { "id": "simucube" },
+        { "id": "crewchief", "args": "-game ASSETTO_64BIT" }
+      ]
+    },
+    {
+      "id": "beamng", "name": "BeamNG.drive", "game": "beamng", "launchGame": true, "color": "#f5a300",
+      "apps": [ { "id": "simhub", "args": "-switchgame BeamNgDrive" }, { "id": "simucube" } ]
+    }
+  ]
+}

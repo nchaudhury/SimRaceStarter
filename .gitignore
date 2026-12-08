@@ -1,0 +1,18 @@
+# Build output (published as GitHub Release assets instead)
+*.exe
+*.pdb
+
+# Your own config and backups (start from simlaunch.example.json)
+simlaunch.json
+*.bak
+
+# Machine-specific
+.mcp.json
+docs/machine-inventory.md
+.claude/settings.local.json
+
+# Legacy personal scripts (superseded by SimLaunch)
+Start-SimApps.ps1
+Start Forza Apps.bat
+Start Assetto Corsa Apps.bat
+Make Shortcuts.bat
