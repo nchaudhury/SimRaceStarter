@@ -172,6 +172,32 @@ aside header{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px
 .over{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:rgba(8,9,11,.94);text-align:center}
 .over h2{font:700 26px var(--fh);font-stretch:75%;letter-spacing:.14em;margin:0 0 8px;color:var(--ac2)}
 .over p{margin:0 0 10px;max-width:520px}
+/* editor dialog */
+dialog{width:min(720px,94vw);max-height:90vh;padding:0;background:#101216;color:var(--tx);border:1px solid var(--ln2);border-top:2px solid var(--ac);border-radius:3px;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+dialog::backdrop{background:rgba(4,5,7,.75)}
+dialog form{display:flex;flex-direction:column;max-height:calc(90vh - 4px)}
+.dh,.df{display:flex;align-items:center;gap:8px;padding:12px 16px}
+.dh{border-bottom:1px solid var(--ln)}.df{border-top:1px solid var(--ln)}
+.dh h2{margin:0;font:700 20px/1 var(--fh);font-stretch:75%;letter-spacing:.08em;text-transform:uppercase}
+.db{overflow:auto;padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;scrollbar-width:thin}
+.f{display:flex;flex-direction:column;gap:6px;min-width:0}.f.w{grid-column:1/-1}
+.f>div{display:flex;gap:6px}
+input:not([type=checkbox]),select,dialog textarea{width:100%;min-width:0;height:30px;background:#07080a;color:#dfe3e8;border:1px solid var(--ln2);border-radius:2px;padding:0 9px;font:12.5px var(--fb);outline:0}
+dialog textarea{height:64px;padding:6px 9px;resize:vertical;white-space:pre-wrap;font:12px/1.45 var(--fb)}
+input[type=color]{width:54px;padding:2px;cursor:pointer}
+.mono{font-family:var(--fm)!important}
+input:focus,select:focus,dialog textarea:focus{border-color:#4a515b;box-shadow:0 0 0 1px #4a515b}
+input[type=checkbox]{width:15px;height:15px;margin:0;accent-color:var(--ac)}
+.ck{display:flex;align-items:center;gap:8px;cursor:pointer;align-self:end;height:30px}
+.al{list-style:none;margin:0;padding:0;border:1px solid var(--ln);border-radius:2px}
+.al li{display:grid;grid-template-columns:20px 130px 1fr 52px;gap:8px;align-items:center;padding:6px 8px;border-top:1px solid var(--ln)}
+.al li:first-child{border-top:0}
+.al li.off b,.al li.off input:not([type=checkbox]){opacity:.4}
+.al b{font:600 14px var(--fh);font-stretch:87.5%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.al small:empty{display:none}
+.al small{grid-column:3;margin-top:-4px;color:var(--go);font-size:11.5px}
+.al .x{width:24px;height:24px;font-size:13px}
+.hlp{grid-column:1/-1;margin:0;color:var(--mu);font-size:12px}
 [hidden]{display:none!important}
 main,#log,textarea,.gantry{scrollbar-width:thin;scrollbar-color:#30353d transparent}
 @media (max-width:1000px){.wrap{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 190px}aside{border-left:0;border-top:1px solid var(--ln)}}
@@ -201,11 +227,11 @@ main,#log,textarea,.gantry{scrollbar-width:thin;scrollbar-color:#30353d transpar
       <ol class="gantry" id="steps" style="list-style:none;margin:0"></ol>
       <ol class="plan" id="plan" hidden aria-label="Planned command lines"></ol>
     </section>
-    <div class="sh"><h2>Grid</h2><span class="lbl" id="gSub"></span><span class="sp"></span><span class="lbl"><kbd>1</kbd>–<kbd>9</kbd> select &nbsp; <kbd>Enter</kbd> launch</span></div>
+    <div class="sh"><h2>Grid</h2><span class="lbl" id="gSub"></span><span class="sp"></span><span class="lbl"><kbd>1</kbd>–<kbd>9</kbd> select &nbsp; <kbd>Enter</kbd> launch</span><button class="btn sm" data-a="newg">+ New group</button></div>
     <div class="cards" id="cards"></div>
   </section>
   <section id="v-apps" hidden>
-    <div class="sh"><h2>Apps &amp; games</h2><span class="lbl">Start or stop one process at a time</span></div>
+    <div class="sh"><h2>Apps &amp; games</h2><span class="lbl">Start or stop one process at a time</span><span class="sp"></span><button class="btn sm" data-a="newa">+ Add app</button><button class="btn sm" data-a="newgm">+ Add game</button></div>
     <table class="tbl"><thead><tr><th class="lbl" style="width:28px"><span class="sr">Status</span></th><th class="lbl">Name</th><th class="lbl">Path / launch</th><th class="lbl">Rights</th><th class="lbl ra">Control</th></tr></thead><tbody id="rows"></tbody></table>
   </section>
   <section id="v-cfg" class="cfg" hidden>
@@ -222,6 +248,11 @@ main,#log,textarea,.gantry{scrollbar-width:thin;scrollbar-color:#30353d transpar
   <div id="log" role="log" aria-live="polite"><div class="lempty">Waiting for events…</div></div>
 </aside>
 </div>
+<dialog id="dlg" aria-labelledby="dlgT"><form id="frm">
+  <header class="dh"><h2 id="dlgT"></h2><span class="sp"></span><button type="button" class="x" data-a="dclose" aria-label="Close">&times;</button></header>
+  <div class="db" id="dlgB"></div>
+  <footer class="df"><button type="button" class="btn ghost" data-a="del" id="dlgDel">Delete</button><p class="cmsg err" id="dlgM" role="alert" style="margin:0;flex:1"></p><button type="button" class="btn" data-a="dclose">Cancel</button><button class="btn pri" id="dlgS">Save</button></footer>
+</form></dialog>
 <div id="toasts" aria-live="polite"></div>
 <script>
 "use strict";
@@ -280,12 +311,12 @@ function renderConfig(){
     return `<article class="card" tabindex="0" data-i="${i}" style="--gc:${esc(okColor(g.color))}" aria-label="${esc(g.name||g.id)}. Group ${i+1}. Press Enter to launch.">
 <div class="ch"><span class="num" aria-hidden="true">${pad(i+1)}</span><div class="ct"><h3>${esc(g.name||g.id)}</h3>
 <div class="gm">${g.game?`<i class="dot" data-run="${esc(g.game)}" data-g="1"></i><span title="${esc(g.game)}">${esc(gm?gm.name||gm.id:g.game)}</span>${gm?'':'<em class="tag w">Unknown game</em>'}${auto?'':'<em class="tag">Manual</em>'}`:'<span class="mu">No game · apps only</span>'}<code class="gid" title="Group id for the CLI and MCP">${esc(g.id)}</code></div></div>
-<div class="cs"><span class="stt">Idle</span><span class="cnt">0<small>/0</small></span></div></div>
+<div class="cs"><span class="stt">Idle</span><span class="cnt">0<small>/0</small></span></div><button class="x" data-a="editg" title="Edit group" aria-label="Edit ${esc(g.name||g.id)}">&#9998;</button></div>
 <ul class="chips" aria-label="Apps">${(g.apps||[]).map(e=>{const a=A.get(e.id);return `<li class="chip${a?'':' unk'}" data-app="${esc(e.id)}" title="${esc(a?(a.path||'')+(e.args?'\nProfile: '+e.args+(a.resend?'\nRe-sent to the app if it is already running':''):''):'Not defined in config.apps')}"><i class="dot" data-run="${esc(e.id)}"></i>${esc(a?a.name||a.id:e.id)}${e.args?'<i class="pf" aria-hidden="true"></i><span class="sr">, with profile</span>':''}</li>`}).join('')||'<li class="mu">No apps in this group</li>'}</ul>
 <div class="acts"><button class="btn pri" data-a="launch">Launch</button><button class="btn" data-a="apps" title="Start the apps but not the game">Apps only</button><button class="btn" data-a="restart" title="Restart apps that are already running">Restart</button><button class="btn" data-a="preview" title="Dry run: show the exact command lines without starting anything">Preview</button><button class="btn ghost" data-a="stop">Stop</button></div></article>`}).join('')
-  :`<div class="empty"><h3>No groups on the grid</h3><p>A group is a set of apps (with optional per-app args) plus a game. Add one in Config, or ask Claude to create it through the SimLaunch MCP server.</p><button class="btn pri" data-a="tab" data-id="cfg">Open config</button></div>`;
+  :`<div class="empty"><h3>No groups on the grid</h3><p>A group is a set of apps (each with an optional profile) plus a game. Create one here, or ask Claude to create it through the SimLaunch MCP server.</p><button class="btn pri" data-a="newg">+ New group</button></div>`;
   cards=[...box.querySelectorAll('.card')].map(el=>({g:G[+el.dataset.i],el,dots:[...el.querySelectorAll('[data-run]')],chips:[...el.querySelectorAll('[data-app]')],stt:el.querySelector('.stt'),cnt:el.querySelector('.cnt'),lb:[...el.querySelectorAll('[data-a=launch],[data-a=apps],[data-a=restart],[data-a=preview]')],k:''}));
-  const row=(x,kind)=>`<tr data-id="${esc(x.id)}" data-k="${kind}"><td><i class="dot" data-run="${esc(x.id)}"></i></td><td class="n"><b>${esc(x.name||x.id)}</b><small>${esc(x.id)}</small> <em class="tag w" hidden>Missing</em></td><td class="path" title="${esc(kind=='g'?x.launch:x.path)}">${esc((kind=='g'?x.launch:x.path)||'—')}${x.args?` <span class="mu">${esc(x.args)}</span>`:''}</td><td><em class="tag${adm(x,kind)?' w':''}">${adm(x,kind)?'Admin':'User'}</em></td><td class="ra"><button class="btn sm" data-a="${kind}start">Start</button><button class="btn sm ghost" data-a="${kind}stop">Stop</button></td></tr>`;
+  const row=(x,kind)=>`<tr data-id="${esc(x.id)}" data-k="${kind}"><td><i class="dot" data-run="${esc(x.id)}"></i></td><td class="n"><b>${esc(x.name||x.id)}</b><small>${esc(x.id)}</small> <em class="tag w" hidden>Missing</em></td><td class="path" title="${esc(kind=='g'?x.launch:x.path)}">${esc((kind=='g'?x.launch:x.path)||'—')}${x.args?` <span class="mu">${esc(x.args)}</span>`:''}</td><td><em class="tag${adm(x,kind)?' w':''}">${adm(x,kind)?'Admin':'User'}</em></td><td class="ra"><button class="btn sm" data-a="edit">Edit</button><button class="btn sm" data-a="${kind}start">Start</button><button class="btn sm ghost" data-a="${kind}stop">Stop</button></td></tr>`;
   $('#rows').innerHTML=`<tr class="grp"><td colspan="5" class="lbl">Apps</td></tr>${cfg.apps.map(a=>row(a,'a')).join('')||'<tr><td colspan="5" class="mu">No apps</td></tr>'}<tr class="grp"><td colspan="5" class="lbl">Games</td></tr>${cfg.games.map(g=>row(g,'g')).join('')||'<tr><td colspan="5" class="mu">No games</td></tr>'}`;
   rows=[...$('#rows').querySelectorAll('tr[data-id]')].map(el=>({id:el.dataset.id,dot:el.querySelector('.dot'),miss:el.querySelector('.n .tag')}));
   if(!dirty)setCfgText();
@@ -385,6 +416,100 @@ function pollSoon(){clearTimeout(pollT);pollT=setTimeout(poll,120)}
 function link(ok,msg){const l=$('#link'),k=ok?'go':'bad';if(l.dataset.k===k)return;l.dataset.k=k;l.className='pill '+k;l.lastChild.textContent=ok?'Link':'No link';l.title=ok?'Connected to SimLaunch':'Cannot reach SimLaunch: '+msg;if(!ok)toast('Lost connection to SimLaunch: '+msg,1)}
 document.addEventListener('visibilitychange',()=>document.hidden?clearTimeout(pollT):poll());
 
+/* ---- editors: forms over the config, saved with PUT /api/config (server validates, keeps .bak) ---- */
+const SIMHUB='AssettoCorsa AssettoCorsaCompetizione AssettoCorsaEVO AssettoCorsaRally IRacing LMU RFactor2 Automobilista2 RRRE BeamNgDrive EAWRC23 F12023 F12024 F12025 FH4 FH5 FH6 FM7 FM8 RBR'.split(' ');
+const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+const uniqId=(s,L)=>{s=s||'item';let n=s,i=2;while(L.some(y=>String(y.id).toLowerCase()===n))n=s+'-'+i++;return n};
+const inp=(k,v,at)=>`<input name="${k}" value="${esc(v)}" autocomplete="off" ${at||''}>`;
+const fl=(label,inner,w)=>`<label class="f${w?' w':''}"><span class="lbl">${label}</span>${inner}</label>`;
+const val=(F,k)=>String(F.get(k)||'').trim();
+const setOpt=(o,k,v)=>v===''||v==null?delete o[k]:o[k]=v;
+// Profile suggestions: SimHub game codes, Simucube Tuner profiles from its .tdp files (file name = uuid, "name" = display name)
+function profiles(a){
+  const k=(a.path||'')+' '+a.id;
+  if(/simhub/i.test(k))return Promise.resolve(SIMHUB.map(c=>({v:'-switchgame '+c,l:c})));
+  if(!/sc-tuner|simucube/i.test(k))return Promise.resolve([]);
+  const q='?app='+encodeURIComponent(a.id);
+  return api('/api/files'+q).then(r=>Promise.all(r.files.filter(f=>/\.tdp$/i.test(f.path)).map(f=>{
+    const p=f.path.split('/'),u=p.pop().slice(0,-4);
+    return api('/api/file'+q+'&path='+encodeURIComponent(f.path)).then(j=>j.name||u,()=>u).then(n=>({v:'--tray --load '+u,l:n+' · '+p[p.length-1]}));
+  })),()=>[]);
+}
+const dlg=$('#dlg');let dlgSave=null,dlgDel=null,dlgList=[];
+function openDlg(title,html,list,save,del){
+  if(dirty){tab('cfg');toast('The Config tab has unsaved JSON edits: save or reload them first',1);return false}
+  setT($('#dlgT'),title);$('#dlgB').innerHTML=html;$('#dlgM').textContent='';$('#dlgDel').hidden=!del;
+  dlgList=list;dlgSave=save;dlgDel=del;dlg.showModal();return true;
+}
+async function mutate(fn){
+  const c=await api('/api/config');for(const k of['apps','games','groups'])c[k]=c[k]||[];
+  fn(c);await api('/api/config','PUT',c);await loadConfig();
+}
+function editGroup(g){
+  const isNew=!g;g=g||{apps:[]};
+  const A=new Map(cfg.apps.map(a=>[a.id,a])),used=(g.apps||[]).filter(e=>A.has(e.id));
+  const list=used.concat(cfg.apps.filter(a=>!used.some(e=>e.id===a.id)).map(a=>({id:a.id})));
+  const html=fl('Name',inp('name',g.name,'required autofocus'))
+    +fl('Id <span class="mu">· for CLI and shortcuts</span>',inp('id',g.id,'required class="mono"'+(isNew?' data-auto':'')))
+    +fl('Game',`<select name="game"><option value="">No game · apps only</option>${cfg.games.map(x=>`<option value="${esc(x.id)}"${x.id===g.game?' selected':''}>${esc(x.name||x.id)}</option>`).join('')}</select>`)
+    +`<div class="f" style="flex-direction:row;gap:22px"><label class="ck"><input type="checkbox" name="launchGame"${g.launchGame!==false?' checked':''}>Start the game</label><label class="ck">Color <input type="color" name="color" value="${/^#[0-9a-f]{6}$/i.test(g.color)?g.color:'#e10600'}"></label></div>`
+    +`<div class="f w"><span class="lbl">Apps · started top to bottom</span><ul class="al" id="al">${list.map((e,i)=>{const a=A.get(e.id),on=used.includes(e),n=esc(a.name||a.id);
+      return `<li data-id="${esc(e.id)}"${on?'':' class="off"'}><input type="checkbox" aria-label="Use ${n}"${on?' checked':''}><b title="${esc(a.path||a.find||'')}">${n}</b><input class="mono" list="dl${i}" value="${esc(e.args)}" placeholder="${esc(a.args?'Default: '+a.args:'Default args')}" aria-label="${n} profile args" autocomplete="off"><span><button type="button" class="x" data-a="up" aria-label="Move ${n} up">&#8593;</button><button type="button" class="x" data-a="dn" aria-label="Move ${n} down">&#8595;</button></span><datalist id="dl${i}"></datalist><small></small></li>`}).join('')||'<li class="mu">No apps yet: add them on the Apps tab.</li>'}</ul></div>`
+    +'<p class="hlp">Profile args replace the app\'s default args for this group. Pick a suggestion (double-click the field) or type your own.</p>';
+  if(!openDlg(isNew?'New group':'Edit group',html,cfg.groups,async F=>{
+    const rows=[...$('#al').querySelectorAll('li[data-id]')].filter(li=>li.firstChild.checked).map(li=>({id:li.dataset.id,args:li.querySelector('.mono').value.trim()}));
+    await mutate(c=>{
+      let x=isNew?null:c.groups.find(y=>y.id===g.id);if(!x){x={};c.groups.push(x)}const old=x.apps||[];
+      x.id=val(F,'id');x.name=val(F,'name');setOpt(x,'game',val(F,'game'));x.launchGame=F.has('launchGame');x.color=val(F,'color');
+      x.apps=rows.map(r=>{const e=old.find(o=>o.id===r.id)||{id:r.id};setOpt(e,'args',r.args);return e});
+    });
+  },isNew?null:{msg:'Delete the group "'+(g.name||g.id)+'"? Its apps and game stay.',fn:()=>mutate(c=>{c.groups=c.groups.filter(y=>y.id!==g.id)})}))return;
+  for(const li of $('#al').querySelectorAll('li[data-id]')){
+    const a=A.get(li.dataset.id),box=li.querySelector('.mono'),sm=li.querySelector('small');
+    profiles(a).then(o=>{
+      li.querySelector('datalist').innerHTML=o.map(x=>`<option value="${esc(x.v)}">${esc(x.l)}</option>`).join('');
+      const show=()=>{const m=o.find(x=>x.v===box.value.trim());setT(sm,m?'✓ '+m.l:'')};
+      box.addEventListener('input',show);show();
+    });
+  }
+}
+function editItem(kind,x){
+  const app=kind==='apps',isNew=!x,pk=app?'path':'launch';x=x||{};
+  const n=cfg.groups.filter(g=>app?(g.apps||[]).some(e=>e.id===x.id):g.game===x.id).length;
+  const html=fl('Name',inp('name',x.name,'required autofocus'))
+    +fl('Id',inp('id',x.id,'required class="mono"'+(isNew?' data-auto':'')))
+    +`<label class="f w"><span class="lbl">${app?'Program':'Launch'} <span class="mu">· exe, shortcut, steam://rungameid/… or shell:AppsFolder\\…</span></span><div>${inp(pk,x[pk],'class="mono"'+(app?'':' required'))}<button type="button" class="btn sm" data-a="browse">Browse…</button></div></label>`
+    +fl('Default args',inp('args',x.args,'class="mono"'))
+    +fl('Process name <span class="mu">· blank = exe name, a|b for several</span>',inp('process',x.process,'class="mono"'))
+    +`<label class="ck"><input type="checkbox" name="admin"${adm(x,app?'a':'g')?' checked':''}>Run as administrator</label>`
+    +(app?`<label class="ck" title="For SimHub and Simucube Tuner: they switch profile without a restart"><input type="checkbox" name="resend"${x.resend?' checked':''}>Send profile to the running app</label>`:'')
+    +fl('Notes',`<textarea name="notes">${esc(x.notes)}</textarea>`,1);
+  openDlg((isNew?'Add ':'Edit ')+(app?'app':'game'),html,cfg[kind],async F=>{
+    await mutate(c=>{
+      const L=c[kind];let it=isNew?null:L.find(y=>y.id===x.id);if(!it){it={};L.push(it)}const old=it.id;
+      it.id=val(F,'id');for(const k of['name','args','process','notes'])setOpt(it,k,val(F,k));
+      setOpt(it,pk,val(F,pk).replace(/^"(.*)"$/,'$1')); // "Copy as path" in Explorer adds quotes
+      it.admin=F.has('admin');if(app)setOpt(it,'resend',F.has('resend')||null);
+      if(old&&old!==it.id)for(const g of c.groups){if(app)(g.apps||[]).forEach(e=>{if(e.id===old)e.id=it.id});else if(g.game===old)g.game=it.id}
+    });
+  },isNew?null:{msg:'Delete "'+(x.name||x.id)+'"?'+(n?' It is also removed from '+n+' group'+(n==1?'':'s')+'.':''),fn:()=>mutate(c=>{
+    c[kind]=c[kind].filter(y=>y.id!==x.id);
+    for(const g of c.groups){if(app)g.apps=(g.apps||[]).filter(e=>e.id!==x.id);else if(g.game===x.id)delete g.game}
+  })});
+}
+$('#frm').addEventListener('submit',async e=>{
+  e.preventDefault();const b=$('#dlgS');b.classList.add('wait');
+  try{await dlgSave(new FormData(e.target));dlg.close();toast('Saved')}catch(x){$('#dlgM').textContent=x.message}
+  finally{b.classList.remove('wait')}
+});
+$('#frm').addEventListener('input',e=>{
+  const t=e.target,id=$('#frm [name=id]');
+  if(t.name==='name'&&id&&id.hasAttribute('data-auto'))id.value=uniqId(slug(t.value),dlgList);
+  else if(t.name==='id')t.removeAttribute('data-auto');
+  else if(t.list){const c=t.closest('li').firstChild;if(!c.checked){c.checked=true;c.closest('li').classList.remove('off')}}
+});
+$('#frm').addEventListener('change',e=>{if(e.target.type==='checkbox'&&e.target.closest('.al'))e.target.closest('li').classList.toggle('off',!e.target.checked)});
+
 /* ---- actions ---- */
 function tab(id){
   for(const b of document.querySelectorAll('.tab'))b.dataset.id===id?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
@@ -410,6 +535,16 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,card=b.closest('.card'),g=card&&cfg.groups[+card.dataset.i],tr=b.closest('tr'),id=tr&&tr.dataset.id;
   if(a==='tab')return tab(b.dataset.id);
+  if(a==='editg')return editGroup(g);
+  if(a==='newg')return editGroup(null);
+  if(a==='edit')return editItem(tr.dataset.k==='g'?'games':'apps',(tr.dataset.k==='g'?cfg.games:cfg.apps).find(x=>x.id===id));
+  if(a==='newa')return editItem('apps',null);
+  if(a==='newgm')return editItem('games',null);
+  if(a==='dclose')return dlg.close();
+  if(a==='del'){const d=dlgDel;if(d&&confirm(d.msg))act(b,'Delete',async()=>{await d.fn();dlg.close();toast('Deleted')});return}
+  if(a==='up'||a==='dn'){const li=b.closest('li'),o=a==='up'?li.previousElementSibling:li.nextElementSibling;if(o){a==='up'?o.before(li):o.after(li);b.focus()}return}
+  if(a==='browse')return act(b,'Browse',async()=>{const i=b.previousElementSibling,r=await api('/api/browse','POST',{path:i.value});if(!r.path)return;i.value=r.path;
+    const n=$('#frm [name=name]');if(!n.value){n.value=r.path.split(/[\\/]/).pop().replace(/\.(exe|lnk|bat|cmd)$/i,'');n.dispatchEvent(new Event('input',{bubbles:true}))}});
   if(a==='launch')return launch(b,g,{},'Launch');
   if(a==='apps')return launch(b,g,{game:false},'Launch apps');
   if(a==='restart')return launch(b,g,{restart:true},'Restart');
@@ -433,7 +568,7 @@ document.addEventListener('click',e=>{
 $('#ta').addEventListener('input',()=>{if(!dirty)setDirty(true);delete $('#cmsg').dataset.warned});
 $('#ta').addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save($('[data-a=save]'))}});
 addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey||e.target.closest('textarea,input,select'))return;
+  if(e.ctrlKey||e.altKey||e.metaKey||dlg.open||e.target.closest('textarea,input,select'))return;
   if(/^[1-9]$/.test(e.key)){const c=cards[+e.key-1];if(c){e.preventDefault();tab('grid');c.el.focus()}}
   else if(e.key==='Enter'&&e.target.classList.contains('card')){e.preventDefault();e.target.querySelector('[data-a=launch]').click()}
 });

@@ -235,12 +235,31 @@ namespace SimLaunch
                 case "GET /api/files": return U.D("files", Core.ListFiles(q["app"]));
                 case "GET /api/file": return Core.ReadFile(q["app"], q["path"]);
                 case "PUT /api/file": Core.WriteFile(q["app"], q["path"], body); return ok;
+                case "POST /api/browse": return U.D("ok", true, "path", Browse(U.S(b, "path", "")));
                 case "POST /api/open": OpenUi(port); return ok;
                 case "POST /api/quit":
                     ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(200); Quit(); });
                     return ok;
             }
             throw new ApiError("unknown endpoint " + route);
+        }
+
+        /// Native "open file" dialog for the UI's Browse button (a browser page can't see full paths). null = cancelled.
+        static string Browse(string start)
+        {
+            if (ui == null) throw new ApiError("no desktop session: type the path instead");
+            string picked = null;
+            ui.Send(_ =>
+            {
+                // invisible topmost owner: the dashboard is elevated, so the dialog would otherwise open behind the browser window
+                using (var owner = new Form { TopMost = true, ShowInTaskbar = false })
+                using (var d = new OpenFileDialog { Title = "SimLaunch: choose a program", Filter = "Programs and shortcuts|*.exe;*.lnk;*.bat;*.cmd|All files|*.*", DereferenceLinks = false })
+                {
+                    try { string s = U.Env(start).Trim('"'); if (File.Exists(s)) { d.InitialDirectory = Path.GetDirectoryName(s); d.FileName = Path.GetFileName(s); } } catch { }
+                    if (d.ShowDialog(owner) == DialogResult.OK) picked = d.FileName;
+                }
+            }, null);
+            return picked;
         }
 
         static void Send(HttpListenerResponse res, int code, string type, object body)

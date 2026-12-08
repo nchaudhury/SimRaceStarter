@@ -77,6 +77,7 @@ the game.
 | POST `/api/app/stop` | `{id}` | `{ok}` |
 | POST `/api/game/start` | `{id}` | `{ok}` |
 | POST `/api/game/stop` | `{id}` | `{ok}` |
+| POST `/api/browse` | `{path?}` | `{ok, path}`: native Open dialog on the dashboard's desktop (UI Browse button); `path` null if cancelled |
 | POST `/api/open` | | opens the dashboard window |
 | GET `/api/files?app=<id>` | | `{files:[{path,size,mtime}]}` (relative to each configDir, prefixed `<dirIndex>/`) |
 | GET `/api/file?app=<id>&path=<p>` | | text body |

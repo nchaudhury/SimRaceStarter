@@ -8,7 +8,11 @@ Windows 10/11 only. Requires .NET Framework 4.8 (built into Windows 10 1903+ and
 
 ## Download
 
-Get the zip from the [Releases](../../releases) page, unzip it anywhere, and run `SimLaunch.exe`. On first run `simlaunch.example.json` is copied to `simlaunch.json`; edit it (or ask Claude to) to match your apps, games and profiles. Or build it yourself (see *Build from source*).
+Download **[SimLaunch.exe](../../releases/latest/download/SimLaunch.exe)** (latest release), put it in a folder of its own, and run it. That's all: on first run it writes `simlaunch.json` next to itself from a built-in sample, and you set up your apps, games and groups in the dashboard. Windows SmartScreen may warn about an unsigned download: **More info → Run anyway**.
+
+Want the CLI (terminals, scripts, Claude via MCP) too? Get `SimLaunch-<version>.zip` from the [Releases](../../releases) page instead and unzip it anywhere. Or build it yourself (see *Build from source*).
+
+Maintainers: pushing a tag like `v0.2.0` makes CI build, test and publish the release.
 
 ## Quick start
 
@@ -19,9 +23,9 @@ Starting `SimLaunch.exe` while the dashboard is already running just opens the w
 
 ## The dashboard
 
-- **Grid**: one card per group, showing its game and apps with live running dots. Buttons: **Launch** (apps, then the game), **Apps only**, **Restart** (stops and restarts apps that are already running), **Preview** (a dry run: shows exactly which exe and args each step would use, without starting anything), **Stop**. Keys `1`-`9` select a card, `Enter` launches it.
-- **Apps**: every app and game with its path, args and rights (Admin / User). Start or stop one at a time.
-- **Config**: the raw `simlaunch.json`. Validate, Save (`Ctrl+S`), Reload. The server validates before saving and keeps `simlaunch.json.bak`.
+- **Grid**: one card per group, showing its game and apps with live running dots. The pencil opens the group editor: name, game, color, and which apps start in which order, each with an optional profile (SimHub game codes and your Simucube Tuner profiles are suggested by name). **+ New group** adds one. Buttons: **Launch** (apps, then the game), **Apps only**, **Restart** (stops and restarts apps that are already running), **Preview** (a dry run: shows exactly which exe and args each step would use, without starting anything), **Stop**. Keys `1`-`9` select a card, `Enter` launches it.
+- **Apps**: every app and game with its path, args and rights (Admin / User). Start or stop one at a time. **Edit**, **+ Add app** and **+ Add game** open a form with a **Browse…** button for the exe. Renaming or deleting an app or game updates the groups that use it.
+- **Config**: the raw `simlaunch.json`, for fields the forms don't show (`find`, `configDirs`, `workDir`, per-app `delayMs`, settings). Validate, Save (`Ctrl+S`), Reload. The server validates before saving and keeps `simlaunch.json.bak`.
 - The right-hand event log shows every start, stop, profile switch and error.
 
 Hand edits to `simlaunch.json` in a text editor are picked up live. An invalid edit is ignored (the last good config stays) and logged.

@@ -56,7 +56,9 @@ namespace SimLaunch
                 string example = Path.Combine(Program.BaseDir, "simlaunch.example.json");
                 if (!File.Exists(ConfigPath) && File.Exists(example)) File.Copy(example, ConfigPath); // first run: start from the sample
                 else if (!File.Exists(ConfigPath))
-                    File.WriteAllText(ConfigPath, U.Pretty(U.Json(U.D("settings", U.D("port", 47800, "delayMs", 1500),
+                    using (var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("simlaunch.example.json")) // a lone downloaded exe: sample embedded at build time
+                    if (s != null) using (var f = File.Create(ConfigPath)) s.CopyTo(f);
+                    else File.WriteAllText(ConfigPath, U.Pretty(U.Json(U.D("settings", U.D("port", 47800, "delayMs", 1500),
                         "apps", new object[0], "games", new object[0], "groups", new object[0]))), U.Utf8);
                 var t = File.GetLastWriteTimeUtc(ConfigPath);
                 if (cfg == null || t != cfgTime)

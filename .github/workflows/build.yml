@@ -22,6 +22,20 @@ jobs:
           if (-not (Test-Path simlaunch.json)) { Copy-Item simlaunch.example.json simlaunch.json }
           powershell -ExecutionPolicy Bypass -File tests\smoke.ps1
 
+      - name: Lone exe test (what a user who downloads only SimLaunch.exe gets)
+        run: |
+          $d = New-Item -ItemType Directory "$env:RUNNER_TEMP\fresh"
+          Copy-Item SimLaunch.exe, SimLaunchCli.exe $d
+          Start-Process "$d\SimLaunch.exe" 'serve --no-admin --no-ui'
+          $state = "$env:LOCALAPPDATA\SimLaunch\server.json"
+          # wait until the state file is this instance's (the smoke step's server may have left one behind)
+          function Up { try { (Get-Content $state -Raw | ConvertFrom-Json).exe -like '*\fresh\SimLaunch.exe' } catch { $false } }
+          for ($i = 0; $i -lt 40 -and -not (Up); $i++) { Start-Sleep -Milliseconds 250 }
+          $c = Get-Content "$d\simlaunch.json" -Raw | ConvertFrom-Json
+          & "$d\SimLaunchCli.exe" quit
+          if (-not $c.groups.Count) { throw 'a lone SimLaunch.exe did not create the sample config' }
+          "ok: lone exe created simlaunch.json with $($c.groups.Count) groups"
+
       - uses: actions/upload-artifact@v4
         with:
           name: SimLaunch
@@ -39,4 +53,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/v')
         with:
-          files: SimLaunch-${{ github.ref_name }}.zip
+          generate_release_notes: true
+          # SimLaunch.exe alone is enough; the zip adds the CLI (terminal / MCP), sample config and docs
+          files: |
+            SimLaunch.exe
+            SimLaunch-${{ github.ref_name }}.zip
