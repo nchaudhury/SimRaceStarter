@@ -16,8 +16,8 @@ Maintainers: pushing a tag like `v0.2.0` makes CI build, test and publish the re
 
 ## Quick start
 
-1. Double-click `SimLaunch.exe`. Accept the one UAC prompt. The dashboard opens as a chromeless app window of your default browser if it is Chromium-based (Brave, Chrome, Vivaldi), otherwise Edge, and a tray icon appears (Open dashboard / Exit). If you decline UAC it still runs, but shows **Not admin**.
-2. Once, in a terminal: `SimLaunchCli.exe install` (asks for UAC one more time). This creates a scheduled task so later starts skip the UAC prompt, a Desktop shortcut, and a Start Menu folder `SimLaunch` with a `Launch <group name>` shortcut per group. Run it again after you add or rename groups, or move this folder. `SimLaunchCli.exe uninstall` removes all of it.
+1. Double-click `SimLaunch.exe`. Accept the one UAC prompt. The first time each app starts as administrator, SimLaunch asks you once (see *Security model*). The dashboard opens as a chromeless app window of your default browser if it is Chromium-based (Brave, Chrome, Vivaldi), otherwise Edge, and a tray icon appears (Open dashboard / Exit). If you decline UAC it still runs, but shows **Not admin**.
+2. Optional, once, after moving the SimLaunch folder to `C:\Program Files\SimLaunch` (it refuses folders others can change): `SimLaunchCli.exe install` (asks for UAC one more time). This creates a scheduled task so later starts skip the UAC prompt, a Desktop shortcut, and a Start Menu folder `SimLaunch` with a `Launch <group name>` shortcut per group. Run it again after you add or rename groups, or move this folder. `SimLaunchCli.exe uninstall` removes all of it.
 
 Starting `SimLaunch.exe` while the dashboard is already running just opens the window again.
 
@@ -148,10 +148,11 @@ Uses the C# compiler that ships with Windows (.NET Framework 4.8). No SDK or dow
 
 - The server listens on `127.0.0.1` only and rejects other `Host` headers.
 - Every `/api/*` call except `/api/ping` needs a random per-run token (`X-SimLaunch-Token`), stored in `%LOCALAPPDATA%\SimLaunch\server.json` for the CLI and MCP. Web pages cannot call the API.
-- The file API only reaches files inside an app's `configDirs` (text files up to 4 MB). Every write keeps a `.bak` of the old file.
-- Processes running as your user are trusted: they can read the token, and could edit `simlaunch.json` anyway.
+- The file API only reaches files inside an app's `configDirs` (text files up to 4 MB), and it uses your normal user rights even when the dashboard is elevated. Every write keeps a `.bak` of the old file.
 - Apps start elevated by default. Set `"admin": false` for an app that must not run as admin.
-- **`install` trades UAC for convenience.** After `install`, the dashboard starts as administrator without a prompt, and it starts whatever `simlaunch.json` lists. Any program running as your user can edit that file or call the API, so it can get admin rights without a UAC prompt. If that matters to you, skip `install`, or put SimLaunch in a folder only administrators can write to (for example under `C:\Program Files`).
+- **Nothing runs as administrator without your OK.** Any program running as you can read the token and usually edit `simlaunch.json`, so the elevated dashboard does not trust them. Before it starts something as administrator for the first time, a Windows prompt shows the exact program and arguments (default: **No**). Windows keeps programs without admin rights from clicking it. Your approval covers that exact program, arguments, folder and exe file; any change asks again (also after an app update). Approvals live in `HKLM\SOFTWARE\SimLaunch\Approved`, which only administrators can change; `uninstall` clears them. The prompt warns when the app's own folder can be changed without admin rights: install such apps under `C:\Program Files` if you can.
+- Stop only touches processes in your own desktop session.
+- **`install` only works from a folder that only administrators can change** (for example `C:\Program Files\SimLaunch`). Its scheduled task starts SimLaunch as administrator without a prompt, so a user-writable copy would let any program replace it. Elsewhere `install` refuses, and an elevated dashboard logs a warning. In such a folder, `simlaunch.json` can only be edited through the dashboard, the CLI or MCP (or an elevated editor).
 
 ## Other platforms
 

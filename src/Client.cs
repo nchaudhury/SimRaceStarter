@@ -210,6 +210,14 @@ Config: simlaunch.json next to SimLaunch.exe. API: see docs/DESIGN.md.";
 
         static int Install(bool on)
         {
+            // the task starts SimLaunch.exe as administrator with no prompt: only from a folder that only administrators can change
+            string unsafeWhy = on ? Core.HomeWritable() : null;
+            if (unsafeWhy != null)
+            {
+                Console.Error.WriteLine("Not installed: " + unsafeWhy + ".\nAny program running as you could replace SimLaunch and get administrator rights with no prompt.\n"
+                    + "Move the SimLaunch folder to C:\\Program Files\\SimLaunch (or another folder only administrators can change) and run install from there.");
+                return 2;
+            }
             if (!U.IsAdmin())
             {
                 // re-run elevated and wait, so the console sees the result

@@ -62,6 +62,7 @@ Example: "set up a Forza drift group with my Simucube drift profile".
 - Never launch, restart or stop real apps or games unless the user asked. Dry runs, `status` and reads are always fine.
 - Close an app before writing its settings files (`write_app_file`); many apps rewrite their settings on exit. Check `status` first; ask before stopping it.
 - Keep the `.bak` files. Do not delete or overwrite them by hand. To undo, copy the `.bak` back.
+- The first elevated start of any program/args combination shows the user a Windows approval prompt. If a launch step fails with "not approved", the user said No: do not retry, ask them.
 - Do not run the dashboard elevated without the user knowing: it elevates itself on start, so tell them a UAC prompt will appear (none if `install` was run). For tests use `serve --no-admin --no-ui`, as `tests\smoke.ps1` does.
 - Only touch files inside an app's `configDirs`. Add a folder to `configDirs` only when the user wants that app's settings managed.
 - Do not edit OpenKneeboard settings (its author asks tools not to), and keep apps that refuse admin at `"admin": false`.
@@ -75,5 +76,5 @@ Example: "set up a Forza drift group with my Simucube drift profile".
 - **UI**: one file, `src/web/index.html`, embedded at build time (rebuild to see changes). Keep it framework-free, no external fonts or scripts, small. The server replaces `__TOKEN__` with the per-run token.
 - Config and payloads stay `Dictionary<string, object>` (helpers in `U`) so unknown fields survive a round trip. Do not introduce typed models.
 - New API endpoint: add it in `Server.Route`, then the MCP tool in `Client.cs` (`Mcp.Tools` + `Mcp.Call`), the CLI if useful, and the table in `docs/DESIGN.md`.
-- Keep security as is: bind `127.0.0.1`, check `Host`, require the token, confine file access through `Core.FilePath`.
+- Keep security as is: bind `127.0.0.1`, check `Host`, require the token, confine file access through `Core.FilePath` (run as the user via `Shell.AsUser`), and start anything elevated only through `Core.ExecElevated` (the user's approval prompt). Never call `Core.Exec` for something that may run elevated.
 - Do not edit `simlaunch.json` as part of a code change unless asked; it is the user's live config.

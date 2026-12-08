@@ -32,8 +32,14 @@ agents over a local HTTP API, a CLI, and an MCP server.
   run, written to `%LOCALAPPDATA%\SimLaunch\server.json` (with port + pid) for CLI/MCP clients, and
   injected into the served HTML. A custom header forces a CORS preflight, which is never answered,
   so web pages cannot call the API.
-- File API is confined to each app's declared `configDirs`; writes keep a `.bak`.
-- Trust model: same-user processes are trusted (they can already edit `simlaunch.json`).
+- File API is confined to each app's declared `configDirs`; writes keep a `.bak`. When elevated it impersonates
+  explorer's token (`Shell.AsUser`), so it never reaches more than the user could without admin.
+- Trust model: same-user processes are NOT trusted with admin rights. They can read the token and usually edit
+  `simlaunch.json`, so every elevated start goes through `Core.ExecElevated`: a native Yes/No (UIPI keeps
+  non-admin processes from clicking it) keyed by SHA-256 of path, args, working dir and the exe (and .lnk) contents,
+  remembered in `HKLM\SOFTWARE\SimLaunch\Approved`. `Stop` only kills processes in the dashboard's session.
+- `install` refuses unless `Core.HomeWritable()` is null (exe, config and folder changeable only by
+  Administrators/SYSTEM/TrustedInstaller, and no parent lets others swap it); an elevated dashboard logs a warning otherwise.
 
 ## Config — `simlaunch.json` next to the exe
 ```jsonc

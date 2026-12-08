@@ -77,6 +77,8 @@ namespace SimLaunch
             File.WriteAllText(Program.StateFile, U.Json(U.D("port", port, "token", token, "pid", Process.GetCurrentProcess().Id, "exe", Program.ExePath)));
             new Thread(Listen) { IsBackground = true }.Start();
             Core.Log("info", "SimLaunch " + Program.Version + " ready on port " + port + (U.IsAdmin() ? " (administrator)" : " (NOT administrator - apps that need admin will prompt)"));
+            string home = U.IsAdmin() ? Core.HomeWritable() : null;
+            if (home != null) Core.Log("warn", "Running as administrator from a folder others can change (" + home + "). Apps still ask before they start as administrator; for full safety move SimLaunch to C:\\Program Files\\SimLaunch.");
             if (!noUi) OpenUi(port);
 
             tray = new NotifyIcon { Text = "SimLaunch", Visible = true };
@@ -125,7 +127,7 @@ namespace SimLaunch
             if (U.IsAdmin())
                 try { Shell.RunUnelevated(file, args, ""); return; }
                 catch (Exception e) { Core.LogFile("warn", "un-elevated open failed: " + e.Message); }
-            Core.Exec(file, args, "");
+            Core.ExecElevated(file, args, "");
         }
 
         /// Chromium browser for the chromeless --app window: settings.browser, else the default browser
@@ -232,9 +234,10 @@ namespace SimLaunch
                 case "POST /api/app/stop": return U.D("ok", true, "stopped", Core.StopItem("apps", need("id")));
                 case "POST /api/game/start": return U.D("ok", true, "detail", Core.StartItem("games", need("id"), b.ContainsKey("args") ? U.S(b, "args", "") : null));
                 case "POST /api/game/stop": return U.D("ok", true, "stopped", Core.StopItem("games", need("id")));
-                case "GET /api/files": return U.D("files", Core.ListFiles(q["app"]));
-                case "GET /api/file": return Core.ReadFile(q["app"], q["path"]);
-                case "PUT /api/file": Core.WriteFile(q["app"], q["path"], body); return ok;
+                // file access uses the user's normal rights: configDirs come from the config, which a non-admin can change
+                case "GET /api/files": return U.D("files", Shell.AsUser(() => Core.ListFiles(q["app"])));
+                case "GET /api/file": return Shell.AsUser(() => Core.ReadFile(q["app"], q["path"]));
+                case "PUT /api/file": Shell.AsUser(() => { Core.WriteFile(q["app"], q["path"], body); return 0; }); return ok;
                 case "POST /api/browse": return U.D("ok", true, "path", Browse(U.S(b, "path", "")));
                 case "POST /api/open": OpenUi(port); return ok;
                 case "POST /api/quit":
@@ -249,17 +252,30 @@ namespace SimLaunch
         {
             if (ui == null) throw new ApiError("no desktop session: type the path instead");
             string picked = null;
-            ui.Send(_ =>
+            OnTop(owner =>
             {
-                // invisible topmost owner: the dashboard is elevated, so the dialog would otherwise open behind the browser window
-                using (var owner = new Form { TopMost = true, ShowInTaskbar = false })
                 using (var d = new OpenFileDialog { Title = "SimLaunch: choose a program", Filter = "Programs and shortcuts|*.exe;*.lnk;*.bat;*.cmd|All files|*.*", DereferenceLinks = false })
                 {
                     try { string s = U.Env(start).Trim('"'); if (File.Exists(s)) { d.InitialDirectory = Path.GetDirectoryName(s); d.FileName = Path.GetFileName(s); } } catch { }
                     if (d.ShowDialog(owner) == DialogResult.OK) picked = d.FileName;
                 }
-            }, null);
+            });
             return picked;
+        }
+
+        /// Native Yes/No from the dashboard; default No. When elevated, Windows (UIPI) keeps non-admin programs from clicking it.
+        public static bool Confirm(string text)
+        {
+            if (ui == null) return false;
+            bool yes = false;
+            OnTop(owner => yes = MessageBox.Show(owner, text, "SimLaunch: run as administrator?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes);
+            return yes;
+        }
+
+        // invisible topmost owner on the UI thread: the dashboard is elevated, so dialogs would otherwise open behind the browser window
+        static void OnTop(Action<Form> show)
+        {
+            ui.Send(_ => { using (var owner = new Form { TopMost = true, ShowInTaskbar = false }) show(owner); }, null);
         }
 
         static void Send(HttpListenerResponse res, int code, string type, object body)
@@ -308,6 +324,28 @@ namespace SimLaunch
         {
             void _0(); void _1(); void _2(); void _3(); void _4(); void _5(); void _6(); void _7(); void _8(); void _9(); void _10(); void _11();
             [return: MarshalAs(UnmanagedType.IUnknown)] object GetItemObject(uint item, ref Guid riid);
+        }
+
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+        [DllImport("advapi32.dll", SetLastError = true)] static extern bool DuplicateTokenEx(IntPtr token, uint access, IntPtr attrs, int level, int type, out IntPtr dup);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+
+        /// Runs f with the rights of the user's desktop shell (explorer), so an elevated dashboard grants no extra file access.
+        public static T AsUser<T>(Func<T> f)
+        {
+            if (!U.IsAdmin()) return f();
+            int session = Process.GetCurrentProcess().SessionId;
+            var ex = Process.GetProcessesByName("explorer").FirstOrDefault(p => p.SessionId == session);
+            if (ex == null) throw new ApiError("no desktop shell to take your normal rights from");
+            IntPtr tok = IntPtr.Zero, dup = IntPtr.Zero;
+            try
+            {
+                if (!OpenProcessToken(ex.Handle, 0x0002 | 0x0008 /*TOKEN_DUPLICATE|TOKEN_QUERY*/, out tok)
+                    || !DuplicateTokenEx(tok, 0x0004 | 0x0008 /*TOKEN_IMPERSONATE|TOKEN_QUERY*/, IntPtr.Zero, 2 /*SecurityImpersonation*/, 2 /*TokenImpersonation*/, out dup))
+                    throw new ApiError("cannot take your normal rights from explorer (error " + Marshal.GetLastWin32Error() + ")");
+                using (System.Security.Principal.WindowsIdentity.Impersonate(dup)) return f();
+            }
+            finally { if (dup != IntPtr.Zero) CloseHandle(dup); if (tok != IntPtr.Zero) CloseHandle(tok); ex.Dispose(); }
         }
 
         public static void RunUnelevated(string file, string args, string dir)
@@ -372,6 +410,7 @@ namespace SimLaunch
         public static void Uninstall()
         {
             Schtasks("/Delete /F /TN " + Name);
+            try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\SimLaunch", false); } catch { } // run-as-admin approvals
             try { File.Delete(Marker); } catch { }
         }
     }

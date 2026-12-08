@@ -5,7 +5,11 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
+using Microsoft.Win32;
 using System.Text.RegularExpressions;
 using System.Threading;
 
@@ -241,9 +245,9 @@ namespace SimLaunch
             if (!admin && U.IsAdmin())
             {
                 try { Shell.RunUnelevated(path, args, dir); }
-                catch (Exception e) { Log("warn", "un-elevated start failed (" + e.Message + "), starting elevated"); Exec(path, args, dir); }
+                catch (Exception e) { Log("warn", "un-elevated start failed (" + e.Message + "), starting elevated"); ExecElevated(path, args, dir); }
             }
-            else Exec(path, args, dir);
+            else ExecElevated(path, args, dir);
             ForgetProcs();
             return path + (args != "" ? " " + args : "") + (admin && U.IsAdmin() ? "  [admin]" : "");
         }
@@ -255,6 +259,94 @@ namespace SimLaunch
             using (Process.Start(psi)) { }
         }
 
+        // ---------------------------------------------------------------- admin safety
+        // The config, the token and app folders can usually be changed by any program running as the user, so nothing
+        // from them may run as administrator until the user approves it in a native prompt of the elevated dashboard.
+        const string ApprovedKey = @"SOFTWARE\SimLaunch\Approved"; // HKLM: only administrators can write it
+        static readonly Dictionary<string, string> hashes = new Dictionary<string, string>();
+
+        /// Process.Start, but when we are elevated only after the user approved this exact program, args, folder and file contents.
+        public static void ExecElevated(string path, string args, string dir)
+        {
+            if (U.IsAdmin())
+            {
+                string target = path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? LnkTarget(path) : path;
+                var parts = new List<string> { path.ToLowerInvariant(), args ?? "", (dir ?? "").ToLowerInvariant() };
+                foreach (var f in new[] { path, target }.Distinct()) if (!string.IsNullOrEmpty(f) && File.Exists(f)) parts.Add(FileHash(f));
+                string id = Sha(U.Utf8.GetBytes(string.Join("\n", parts))), line = path + (string.IsNullOrEmpty(args) ? "" : " " + args);
+                bool known;
+                using (var k = Registry.LocalMachine.OpenSubKey(ApprovedKey)) known = k != null && k.GetValue(id) != null;
+                if (!known)
+                {
+                    string risk = string.IsNullOrEmpty(target) || IsUri(target) ? null : Writable(target);
+                    if (!Server.Confirm("SimLaunch wants to start this as administrator:\n\n" + line + (string.IsNullOrEmpty(dir) ? "" : "\n\nIn: " + dir)
+                        + (risk == null ? "" : "\n\nWarning: " + risk + ". Any program running as you could swap this app for its own. Safer: install it under C:\\Program Files.")
+                        + "\n\nAllow? You are asked again if the program, its arguments or its file change."))
+                    {
+                        Log("warn", "Not approved to run as administrator, not started: " + line);
+                        throw new ApiError("not approved to run as administrator: " + line);
+                    }
+                    using (var k = Registry.LocalMachine.CreateSubKey(ApprovedKey)) k.SetValue(id, line + "  (approved " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ")");
+                    Log("info", "Approved to run as administrator: " + line);
+                }
+            }
+            Exec(path, args, dir);
+        }
+
+        static string Sha(byte[] b) { using (var s = SHA256.Create()) return BitConverter.ToString(s.ComputeHash(b)).Replace("-", ""); }
+
+        static string FileHash(string f)
+        {
+            var fi = new FileInfo(f);
+            // shortcut: cached by size and time, so a swap that forges both passes until restart; the folder warning covers that case
+            string k = fi.FullName + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks, h;
+            lock (hashes) if (hashes.TryGetValue(k, out h)) return h;
+            using (var s = fi.OpenRead()) using (var sha = SHA256.Create()) h = BitConverter.ToString(sha.ComputeHash(s)).Replace("-", "");
+            lock (hashes) hashes[k] = h;
+            return h;
+        }
+
+        static readonly SecurityIdentifier[] Admins = {
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            new SecurityIdentifier(WellKnownSidType.CreatorOwnerSid, null), // only applies to what an administrator created
+            new SecurityIdentifier("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464") }; // TrustedInstaller
+
+        /// Why someone without admin rights could change this file or folder (or rename a parent and put another in its place);
+        /// null when only administrators can.
+        public static string Writable(string path)
+        {
+            const FileSystemRights swap = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+            const FileSystemRights change = swap | FileSystemRights.WriteData | FileSystemRights.AppendData;
+            try
+            {
+                FileSystemInfo it = File.Exists(path) ? (FileSystemInfo)new FileInfo(path) : new DirectoryInfo(path);
+                for (bool self = true; it != null; self = false)
+                {
+                    var fi = it as FileInfo;
+                    FileSystemSecurity sec = fi != null ? (FileSystemSecurity)fi.GetAccessControl() : ((DirectoryInfo)it).GetAccessControl();
+                    var owner = (SecurityIdentifier)sec.GetOwner(typeof(SecurityIdentifier));
+                    if (!Admins.Contains(owner)) return it.FullName + " is owned by " + Who(owner);
+                    foreach (FileSystemAccessRule r in sec.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+                    {
+                        var sid = (SecurityIdentifier)r.IdentityReference;
+                        if (r.AccessControlType != AccessControlType.Allow || Admins.Contains(sid)) continue;
+                        // the item itself: inherit-only rules count too (they apply to the files inside); parents: only what allows a swap
+                        if (!self && (r.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
+                        if ((r.FileSystemRights & (self ? change : swap)) != 0) return Who(sid) + " can change " + it.FullName;
+                    }
+                    it = fi != null ? (FileSystemInfo)fi.Directory : ((DirectoryInfo)it).Parent;
+                }
+                return null;
+            }
+            catch (Exception e) { return "cannot read the permissions of " + path + " (" + e.Message + ")"; }
+        }
+
+        static string Who(SecurityIdentifier s) { try { return s.Translate(typeof(NTAccount)).Value; } catch { return s.Value; } }
+
+        /// Why SimLaunch's own folder, exe or config could be changed without admin rights; null when safe.
+        public static string HomeWritable() { return Writable(Program.GuiExe) ?? Writable(ConfigPath) ?? Writable(Program.BaseDir); }
+
         /// Closes windows gracefully, then kills what is left. Returns how many processes were stopped.
         public static int Stop(string kind, Dictionary<string, object> it)
         {
@@ -263,6 +355,8 @@ namespace SimLaunch
             foreach (var name in ProcNames(kind, it))
                 foreach (var p in Process.GetProcessesByName(name))
                 {
+                    // only this desktop session: an elevated dashboard must not become a way to kill services or other users' programs
+                    if (p.SessionId != Process.GetCurrentProcess().SessionId) { p.Dispose(); continue; }
                     n++;
                     var proc = p;
                     var t = new Thread(() =>
