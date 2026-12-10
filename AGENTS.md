@@ -1,6 +1,6 @@
 # AGENTS.md
 
-For AI agents (Claude, Codex, ...) that operate or modify SimLaunch. Human docs: `README.md`. Architecture and HTTP API: `docs/DESIGN.md`. When a doc and the code disagree, the code in `src/` wins.
+For AI agents (Claude, Codex, ...) that operate or modify SimLaunch. Human docs: `README.md` and the wiki in `docs/wiki/` (agent setup: `docs/wiki/Agentic-Setup.md`). Architecture and HTTP API: `docs/DESIGN.md`. When a doc and the code disagree, the code in `src/` wins.
 
 ## Files
 
@@ -12,6 +12,7 @@ For AI agents (Claude, Codex, ...) that operate or modify SimLaunch. Human docs:
 | `src/Server.cs` | Dashboard: elevation, HTTP API, tray, browser app window (default Chromium browser, else Edge), log file, un-elevated start, scheduled task. |
 | `src/Client.cs` | CLI commands and the MCP server (tool list and schemas). |
 | `src/web/index.html` | The whole UI, embedded in `SimLaunch.exe` as a resource. |
+| `docs/wiki/` | User wiki: install, dashboard tour, groups, config, CLI, agentic setup, security, troubleshooting. Screenshots in `docs/wiki/images/`. |
 | `docs/research-app-catalog.md` | CLI/profile flags per app, with sources. |
 | `simlaunch.example.json` | Sample config, copied to `simlaunch.json` on first run. |
 | `tests/smoke.ps1` | API/CLI/MCP smoke test (dry runs only). |
