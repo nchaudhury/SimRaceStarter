@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="t" content="__TOKEN__">
 <meta name="color-scheme" content="dark">
 <title>SimLaunch</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23121317'/%3E%3Cpath d='M8 6h8.5l9 10-9 10H8l9-10z' fill='%23e10600'/%3E%3C/svg%3E">
@@ -226,6 +226,7 @@ main,#log,textarea,.gantry{scrollbar-width:thin;scrollbar-color:#30353d transpar
       <p class="sr" aria-live="polite" id="seqSay"></p>
       <ol class="gantry" id="steps" style="list-style:none;margin:0"></ol>
       <ol class="plan" id="plan" hidden aria-label="Planned command lines"></ol>
+      <p class="note" id="apHint" hidden>Steps marked <code>needs approval</code> ask you once, when you launch them from this dashboard. Agents and the CLI cannot approve anything to run as administrator.</p>
     </section>
     <div class="sh"><h2>Grid</h2><span class="lbl" id="gSub"></span><span class="sp"></span><span class="lbl"><kbd>1</kbd>–<kbd>9</kbd> select &nbsp; <kbd>Enter</kbd> launch</span><button class="btn sm" data-a="newg">+ New group</button></div>
     <div class="cards" id="cards"></div>
@@ -240,7 +241,7 @@ main,#log,textarea,.gantry{scrollbar-width:thin;scrollbar-color:#30353d transpar
     <label class="sr" for="ta">Config JSON</label>
     <textarea id="ta" spellcheck="false" autocomplete="off"></textarea>
     <p class="cmsg" id="cmsg" role="status"></p>
-    <p class="note"><kbd>Ctrl</kbd>+<kbd>S</kbd> saves. Claude and other agents can edit this config through the SimLaunch MCP server (<code>SimLaunch.exe mcp</code>: <code>get_config</code>, <code>set_config</code>, <code>upsert</code> for an app, game or group, <code>delete</code>). Server validates and keeps a <code>.bak</code>.</p>
+    <p class="note"><kbd>Ctrl</kbd>+<kbd>S</kbd> saves. Claude and other agents (<code>SimLaunch.exe mcp</code>) can edit groups and the names and notes of apps and games; only this dashboard can add or change apps, games and settings, or approve anything to run as administrator. Server validates and keeps a <code>.bak</code>.</p>
   </section>
 </main>
 <aside aria-label="Event log">
@@ -258,10 +259,15 @@ main,#log,textarea,.gantry{scrollbar-width:thin;scrollbar-color:#30353d transpar
 "use strict";
 if(outerWidth<900)try{resizeTo(1180,760)}catch(e){}
 const $=s=>document.querySelector(s);
-// token arrives as #<token> (kept out of the HTML so other local processes can't read it); keep it per tab, hide it from the address bar
-let T=decodeURIComponent(location.hash.slice(1));
-if(T){sessionStorage.t=T;history.replaceState(null,'',location.pathname)}else T=sessionStorage.t||$('meta[name=t]').content;
-addEventListener('hashchange',()=>location.reload()); // a new #token on an open tab: reload to pick it up
+// the dashboard opens this page at #<one-time code>; it is traded once for this window's token (never on disk), kept per tab
+let T=sessionStorage.t||'';
+async function session(){
+  const code=decodeURIComponent(location.hash.slice(1));if(!code)return;
+  history.replaceState(null,'',location.pathname);
+  try{const r=await fetch('/api/session',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})}),j=await r.json();
+    if(r.ok&&j.token)T=sessionStorage.t=j.token}catch(e){}
+}
+addEventListener('hashchange',()=>location.reload()); // a new #code on an open tab: reload to trade it
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const setT=(el,v)=>{if(el.textContent!==v)el.textContent=v};
 const pad=n=>String(n).padStart(2,'0');
@@ -269,7 +275,7 @@ let cfg=null,st=null,cards=[],rows=[],dirty=false,quit=false;
 function locked(why){
   if(quit)return;quit=true;clearTimeout(pollT);delete sessionStorage.t;
   const o=document.createElement('div');o.className='over';o.setAttribute('role','alert');
-  o.innerHTML='<div><h2>NOT CONNECTED</h2><p>Open the dashboard from SimLaunch (tray icon or SimLaunch.exe).</p><p class="mu"></p>'+(dirty?'<button class="btn" id="cpy">Copy unsaved config</button>':'')+'</div>';
+  o.innerHTML='<div><h2>NOT CONNECTED</h2><p>Open the dashboard again from the SimLaunch tray icon or the Start menu.</p><p class="mu"></p>'+(dirty?'<button class="btn" id="cpy">Copy unsaved config</button>':'')+'</div>';
   o.querySelector('.mu').textContent=why;document.body.append(o);
   const b=$('#cpy');if(b)b.onclick=()=>navigator.clipboard.writeText($('#ta').value).then(()=>b.textContent='Copied',()=>{tab('cfg');o.remove()});
 }
@@ -297,7 +303,7 @@ async function act(btn,label,fn){
 
 /* ---- config ---- */
 const adm=(x,k)=>k=='g'?x.admin===true:x.admin!==false;
-const okColor=c=>c&&CSS.supports('color',c)?c:'var(--ac)';
+const okColor=c=>/^#[0-9a-f]{3,8}$/i.test(c)?c:'var(--ac)'; // agents can set colors: #hex only, so no CSS (var(), url()...) gets into style=
 async function loadConfig(){
   try{cfg=await api('/api/config');cfg.apps=cfg.apps||[];cfg.games=cfg.games||[];cfg.groups=cfg.groups||[];renderConfig()}
   catch(e){toast('Could not load config: '+e.message,1)}
@@ -377,6 +383,7 @@ function applyJob(j){
   setT($('#seqEl'),j.started&&!dry?'T+'+(((j.finished||Date.now())-j.started)/1000).toFixed(1)+'s':'');
   const pl=$('#plan'),pk=dry?JSON.stringify(j.steps.map(x=>[x.name||x.id,x.detail])):'';
   if(pk!==planK){planK=pk;pl.hidden=!dry;pl.innerHTML=dry?j.steps.map((x,i)=>`<li><span class="lbl">${pad(i+1)}</span><b>${esc(x.name||x.id)}</b><code>${esc((x.detail||'').trim())}</code></li>`).join(''):''}
+  $('#apHint').hidden=!j.steps.some(x=>/needs approval|not approved/.test(x.detail||''));
   setT($('#seqSay'),dry?'Preview ready: '+j.steps.length+' steps planned':run?(cur?(cur.name||cur.id)+' '+(SL[cur.state]||'').toLowerCase():'Sequence running, '+done+' of '+j.steps.length):'Launch sequence '+(j.state==='failed'?'failed':'complete'));
 }
 
@@ -575,7 +582,7 @@ addEventListener('keydown',e=>{
 
 const ck=$('#clock'),tick=()=>{const d=new Date();ck.textContent=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())};
 tick();setInterval(tick,1000);
-if(T)loadConfig().then(poll);else locked('No access key was passed to this window.');
+session().then(()=>T?loadConfig().then(poll):locked('This window\'s one-time link was already used or has expired.'));
 </script>
 </body>
 </html>

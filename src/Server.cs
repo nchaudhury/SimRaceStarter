@@ -21,7 +21,9 @@ namespace SimLaunch
     {
         static HttpListener http;
         static NotifyIcon tray;
-        static string token, html;
+        static string token, uiToken, html; // token: server.json, for CLI/agents/scripts; uiToken: only the dashboard window, never on disk
+        static readonly Dictionary<string, DateTime> codes = new Dictionary<string, DateTime>(); // one-time codes in the UI's URL -> expiry
+        const int MaxBody = 8 << 20;
         static byte[] icon;
         static int port;
         static SynchronizationContext ui;
@@ -39,7 +41,13 @@ namespace SimLaunch
             try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.Normal; } catch { }
 
             var st = Client.State();
-            if (st != null && Client.Ping(st)) { Core.LogFile("info", "already running on port " + U.I(st, "port", 0) + ": opening its window"); if (!noUi) OpenUi(U.I(st, "port", 47800), U.S(st, "token")); return 0; }
+            if (st != null && Client.Ping(st))
+            {
+                Core.LogFile("info", "already running on port " + U.I(st, "port", 0) + ": asking it to open its window");
+                // it opens the window itself, with a fresh one-time code: the server.json token must not become a UI session
+                if (!noUi) try { Client.Call("POST", "/api/open"); } catch (Exception e) { Core.LogFile("warn", "could not open its window: " + e.Message); }
+                return 0;
+            }
 
             if (!noAdmin && !U.IsAdmin())
             {
@@ -56,9 +64,8 @@ namespace SimLaunch
             try { port = Core.Setting("port", 47800); }
             catch (Exception e) { MessageBox.Show(e.Message, "SimLaunch"); return 1; }
 
-            var rnd = new byte[24];
-            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(rnd);
-            token = BitConverter.ToString(rnd).Replace("-", "").ToLowerInvariant();
+            token = NewToken();
+            uiToken = NewToken();
             html = Resource("index.html") ?? "<h1>SimLaunch</h1><p>UI missing from build.</p>";
             html = html.Replace("__TOKEN__", ""); // token travels in the URL fragment only, so GET / leaks nothing
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
@@ -73,8 +80,9 @@ namespace SimLaunch
                 if (!noUi) MessageBox.Show("Port " + port + " is busy (" + e.Message + ").\nChange settings.port in simlaunch.json.", "SimLaunch");
                 return 1;
             }
-            Directory.CreateDirectory(Program.StateDir);
-            File.WriteAllText(Program.StateFile, U.Json(U.D("port", port, "token", token, "pid", Process.GetCurrentProcess().Id, "exe", Program.ExePath)));
+            // as the user: %LOCALAPPDATA% is user-writable, an elevated write could be redirected by a junction
+            try { Shell.AsUser(() => { Directory.CreateDirectory(Program.StateDir); File.WriteAllText(Program.StateFile, U.Json(U.D("port", port, "token", token, "pid", Process.GetCurrentProcess().Id, "exe", Program.ExePath))); return 0; }); }
+            catch (Exception e) { Core.Log("error", "Could not write " + Program.StateFile + " (" + e.Message + "): the CLI and agents will not find this dashboard"); }
             new Thread(Listen) { IsBackground = true }.Start();
             Core.Log("info", "SimLaunch " + Program.Version + " ready on port " + port + (U.IsAdmin() ? " (administrator)" : " (NOT administrator - apps that need admin will prompt)"));
             string home = U.IsAdmin() ? Core.HomeWritable() : null;
@@ -104,14 +112,28 @@ namespace SimLaunch
             // the tray icon must be removed on the UI thread or a ghost icon stays behind
             if (ui != null && SynchronizationContext.Current != ui) { ui.Send(_ => Quit(), null); return; }
             try { tray.Visible = false; tray.Dispose(); } catch { }
-            try { File.Delete(Program.StateFile); } catch { }
+            try { Shell.AsUser(() => { File.Delete(Program.StateFile); return 0; }); } catch { }
             Environment.Exit(0);
         }
 
         // ------------------------------------------------------------------ UI window
-        public static void OpenUi(int p, string tok = null)
+        static string NewToken()
         {
-            string url = "http://127.0.0.1:" + p + "/#" + (tok ?? token), edge = FindBrowser();
+            var rnd = new byte[24];
+            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(rnd);
+            return BitConverter.ToString(rnd).Replace("-", "").ToLowerInvariant();
+        }
+
+        /// Opens the dashboard window with a one-time code, which the page trades for uiToken at POST /api/session.
+        public static void OpenUi(int p)
+        {
+            string code = NewToken();
+            lock (codes)
+            {
+                foreach (var k in codes.Where(c => c.Value < DateTime.UtcNow).Select(c => c.Key).ToList()) codes.Remove(k);
+                codes[code] = DateTime.UtcNow.AddMinutes(2);
+            }
+            string url = "http://127.0.0.1:" + p + "/#" + code, edge = FindBrowser();
             try
             {
                 if (edge != null) RunPlain(edge, "--app=" + url + " --window-size=1180,760");
@@ -124,10 +146,10 @@ namespace SimLaunch
         static void RunPlain(string file, string args)
         {
             Core.LogFile("info", "opening window: " + file + (U.IsAdmin() ? " (un-elevated via shell)" : ""));
-            if (U.IsAdmin())
-                try { Shell.RunUnelevated(file, args, ""); return; }
-                catch (Exception e) { Core.LogFile("warn", "un-elevated open failed: " + e.Message); }
-            Core.ExecElevated(file, args, "");
+            if (!U.IsAdmin()) { Core.Exec(file, args, ""); return; }
+            // never elevated: the browser would hold the UI session with admin rights
+            try { Shell.RunUnelevated(file, args, ""); }
+            catch (Exception e) { Core.Log("error", "Could not open the dashboard window without administrator rights, not opening it: " + e.Message); }
         }
 
         /// Chromium browser for the chromeless --app window: settings.browser, else the default browser
@@ -194,11 +216,13 @@ namespace SimLaunch
                 }
                 if (path == "/api/ping") { Send(res, 200, null, U.D("app", "simlaunch", "version", Program.Version, "pid", Process.GetCurrentProcess().Id, "admin", U.IsAdmin())); return; }
                 if (!path.StartsWith("/api/")) { Send(res, 404, "text/plain", "not found"); return; }
-                if (req.Headers["X-SimLaunch-Token"] != token) { Send(res, 401, null, U.D("ok", false, "error", "missing or wrong X-SimLaunch-Token")); return; }
-                string body = null;
-                if (req.HttpMethod != "GET")
-                    using (var r = new StreamReader(req.InputStream, Encoding.UTF8)) body = r.ReadToEnd();
-                var result = Route(req.HttpMethod + " " + path, req.QueryString, body);
+                if (req.ContentLength64 > MaxBody) { Send(res, 413, null, U.D("ok", false, "error", "request body is larger than 8 MB")); return; }
+                string body = req.HttpMethod == "GET" ? null : ReadBody(req.InputStream);
+                if (req.HttpMethod == "POST" && path == "/api/session") { Session(res, body); return; }
+                string tok = req.Headers["X-SimLaunch-Token"];
+                bool isUi = Eq(tok, uiToken);
+                if (!isUi && !Eq(tok, token)) { Send(res, 401, null, U.D("ok", false, "error", "missing or wrong X-SimLaunch-Token")); return; }
+                var result = Route(req.HttpMethod + " " + path, req.QueryString, body, isUi);
                 Send(res, 200, result is string ? "text/plain; charset=utf-8" : null, result);
             }
             // the error reply itself can throw (client gone, HEAD request): an exception escaping a pool thread kills the dashboard
@@ -207,7 +231,36 @@ namespace SimLaunch
             finally { try { res.Close(); } catch { } }
         }
 
-        static object Route(string route, System.Collections.Specialized.NameValueCollection q, string body)
+        static string ReadBody(Stream s)
+        {
+            var ms = new MemoryStream();
+            var buf = new byte[65536];
+            for (int n; (n = s.Read(buf, 0, buf.Length)) > 0; ms.Write(buf, 0, n))
+                if (ms.Length + n > MaxBody) throw new ApiError("request body is larger than 8 MB"); // chunked: no Content-Length to check up front
+            return Encoding.UTF8.GetString(ms.ToArray()).TrimStart('\uFEFF');
+        }
+
+        /// POST /api/session {"code"}: a one-time code from OpenUi's URL -> {"ok":true,"token":uiToken}; else 401.
+        static void Session(HttpListenerResponse res, string body)
+        {
+            string code = "";
+            try { code = U.S(U.O(U.Parse(body ?? "")), "code", ""); } catch { }
+            bool good;
+            lock (codes) { DateTime exp; good = code != "" && codes.TryGetValue(code, out exp) && exp > DateTime.UtcNow && codes.Remove(code); }
+            if (good) Send(res, 200, null, U.D("ok", true, "token", uiToken));
+            else Send(res, 401, null, U.D("ok", false, "error", "unknown, used or expired code: open the dashboard from the SimLaunch tray icon or shortcut"));
+        }
+
+        static bool Eq(string a, string b) // constant time: no timing hints about the token
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            int d = 0;
+            for (int i = 0; i < a.Length; i++) d |= a[i] ^ b[i];
+            return d == 0;
+        }
+
+        /// ui: the caller holds uiToken (the dashboard window); else an agent, the CLI or a script.
+        static object Route(string route, System.Collections.Specialized.NameValueCollection q, string body, bool ui)
         {
             Dictionary<string, object> b = null;
             if (!string.IsNullOrEmpty(body) && route != "PUT /api/file")
@@ -224,21 +277,23 @@ namespace SimLaunch
             switch (route)
             {
                 case "GET /api/config": return Core.Config();
-                case "PUT /api/config": Core.SaveConfig(b); return ok;
+                case "PUT /api/config": Core.SaveConfig(b, ui); return ok;
                 case "GET /api/status": return Core.Status();
                 case "POST /api/launch":
                     return U.D("ok", true, "job", Core.Launch(need("group"), U.Has(b, "game") ? (bool?)U.B(b, "game", true) : null,
-                        U.B(b, "restart", false), U.B(b, "dryRun", false)));
+                        U.B(b, "restart", false), U.B(b, "dryRun", false), ui));
                 case "POST /api/stop": return U.D("ok", true, "stopped", Core.StopGroup(need("group"), U.B(b, "game", false)));
-                case "POST /api/app/start": return U.D("ok", true, "detail", Core.StartItem("apps", need("id"), b.ContainsKey("args") ? U.S(b, "args", "") : null));
+                case "POST /api/app/start": return U.D("ok", true, "detail", Core.StartItem("apps", need("id"), b.ContainsKey("args") ? U.S(b, "args", "") : null, ui));
                 case "POST /api/app/stop": return U.D("ok", true, "stopped", Core.StopItem("apps", need("id")));
-                case "POST /api/game/start": return U.D("ok", true, "detail", Core.StartItem("games", need("id"), b.ContainsKey("args") ? U.S(b, "args", "") : null));
+                case "POST /api/game/start": return U.D("ok", true, "detail", Core.StartItem("games", need("id"), b.ContainsKey("args") ? U.S(b, "args", "") : null, ui));
                 case "POST /api/game/stop": return U.D("ok", true, "stopped", Core.StopItem("games", need("id")));
                 // file access uses the user's normal rights: configDirs come from the config, which a non-admin can change
                 case "GET /api/files": return U.D("files", Shell.AsUser(() => Core.ListFiles(q["app"])));
                 case "GET /api/file": return Shell.AsUser(() => Core.ReadFile(q["app"], q["path"]));
                 case "PUT /api/file": Shell.AsUser(() => { Core.WriteFile(q["app"], q["path"], body); return 0; }); return ok;
-                case "POST /api/browse": return U.D("ok", true, "path", Browse(U.S(b, "path", "")));
+                case "POST /api/browse":
+                    if (!ui) throw new ApiError("only the SimLaunch dashboard window can open a file dialog");
+                    return U.D("ok", true, "path", Browse(U.S(b, "path", "")));
                 case "POST /api/open": OpenUi(port); return ok;
                 case "POST /api/quit":
                     ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(200); Quit(); });
@@ -398,20 +453,26 @@ namespace SimLaunch
                 "<AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled></Settings>" +
                 "<Actions Context=\"Author\"><Exec><Command>" + esc + "</Command><Arguments>serve</Arguments><WorkingDirectory>" +
                 System.Security.SecurityElement.Escape(Program.BaseDir) + "</WorkingDirectory></Exec></Actions></Task>";
-            string tmp = Path.Combine(Path.GetTempPath(), "simlaunch-task.xml");
-            File.WriteAllText(tmp, xml, Encoding.Unicode);
-            int rc = Schtasks("/Create /F /TN " + Name + " /XML \"" + tmp + "\"");
-            File.Delete(tmp);
+            // not in the user's %TEMP%: a user process could swap the file before schtasks reads it and get an admin task.
+            // A random folder under C:\Windows\Temp: standard users cannot list it, nor delete or rename what we create there.
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp", Guid.NewGuid().ToString("N")), tmp = Path.Combine(dir, "simlaunch-task.xml");
+            int rc;
+            try
+            {
+                Directory.CreateDirectory(dir);
+                using (var w = new StreamWriter(new FileStream(tmp, FileMode.CreateNew), Encoding.Unicode)) w.Write(xml);
+                rc = Schtasks("/Create /F /TN " + Name + " /XML \"" + tmp + "\"");
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
             if (rc != 0) throw new ApiError("schtasks /Create failed (exit " + rc + ")");
-            Directory.CreateDirectory(Program.StateDir);
-            File.WriteAllText(Marker, Program.GuiExe);
+            Shell.AsUser(() => { Directory.CreateDirectory(Program.StateDir); File.WriteAllText(Marker, Program.GuiExe); return 0; }); // user's folder: write as the user
         }
 
         public static void Uninstall()
         {
             Schtasks("/Delete /F /TN " + Name);
             try { Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\SimLaunch", false); } catch { } // run-as-admin approvals
-            try { File.Delete(Marker); } catch { }
+            try { Shell.AsUser(() => { File.Delete(Marker); return 0; }); } catch { }
         }
     }
 }

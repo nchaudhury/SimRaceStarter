@@ -113,6 +113,8 @@ namespace SimLaunch
   SimLaunch.exe uninstall
   SimLaunch.exe mcp         MCP server on stdio (for Claude and other agents)
 
+The CLI cannot approve anything to run as administrator: a new or changed admin step
+(new app, new profile args) fails until you start it once from the dashboard.
 Config: simlaunch.json next to SimLaunch.exe. API: see docs/DESIGN.md.";
 
         public static int Run(string[] args)
@@ -272,15 +274,14 @@ Config: simlaunch.json next to SimLaunch.exe. API: see docs/DESIGN.md.";
         {
             U.D("name", "status", "description", "Live status: which apps/games are running or missing (exe not found), whether the dashboard is admin, the current/last launch job with per-step results, and recent log lines.", "inputSchema", Schema("{}")),
             U.D("name", "list_groups", "description", "List launch groups (a game + the helper apps to start with it, each with its profile args).", "inputSchema", Schema("{}")),
-            U.D("name", "get_config", "description", "Return the whole simlaunch.json config: settings, apps (path, args, process, admin, configDirs), games (launch = exe or steam://rungameid/<id>, process) and groups (game, launchGame, apps:[{id, args, delayMs}]). A group app entry's args, when present, replace the app's default args - that is how per-game profiles are selected.", "inputSchema", Schema("{}")),
-            U.D("name", "set_config", "description", "Replace the whole config (validated; previous file kept as simlaunch.json.bak). Prefer upsert_* for small changes.", "inputSchema", Schema("{\"config\":{\"type\":\"object\"}}", "config")),
-            U.D("name", "upsert", "description", "Create or update one app, game or group by id. Fields are merged into the existing entry; a field set to null is removed. App fields: id, name, path, args, process, admin (default true), find, folder, workDir, configDirs[], notes. Game fields: id, name, launch, args, process, admin (default false). Group fields: id, name, game, launchGame, color, apps:[{id, args?, delayMs?}].", "inputSchema", Schema("{\"kind\":{\"type\":\"string\",\"enum\":[\"app\",\"game\",\"group\"]},\"item\":{\"type\":\"object\",\"description\":\"must include id\"}}", "kind", "item")),
-            U.D("name", "delete", "description", "Delete an app, game or group by id (refused while a group still references it).", "inputSchema", Schema("{\"kind\":{\"type\":\"string\",\"enum\":[\"app\",\"game\",\"group\"]},\"id\":{\"type\":\"string\"}}", "kind", "id")),
-            U.D("name", "launch_group", "description", "Start a group's apps in order with their profile args, then its game. Apps already running are left alone unless restart=true. dryRun=true shows exactly what would run without starting anything. Waits for the launch to finish and returns the per-step results.", "inputSchema", Schema("{\"group\":{\"type\":\"string\"},\"game\":{\"type\":\"boolean\",\"description\":\"start the game too (default: the group's launchGame)\"},\"restart\":{\"type\":\"boolean\"},\"dryRun\":{\"type\":\"boolean\"}}", "group")),
+            U.D("name", "get_config", "description", "Return the whole simlaunch.json config: settings, apps (path, args, process, admin, configDirs), games (launch = exe or steam://rungameid/<id>, process) and groups (game, launchGame, apps:[{id, args, delayMs}]). A group app entry's args, when present, replace the app's default args - that is how per-game profiles are selected. Read-only: only groups and app/game name/notes/color can be changed (upsert).", "inputSchema", Schema("{}")),
+            U.D("name", "upsert", "description", "Create or update one group, or rename/annotate one app or game, by id. Fields are merged into the existing entry; a field set to null is removed; arrays are replaced whole. Group fields: id, name, game, launchGame, color (#hex), apps:[{id, args?, delayMs?}] (args = the profile args for that app). App/game: only name, notes and color of an existing entry. Adding apps or games, or changing path, args, admin, process, find, folder, workDir, configDirs, resend, launch or settings is refused: ask the user to do that in the SimLaunch dashboard.", "inputSchema", Schema("{\"kind\":{\"type\":\"string\",\"enum\":[\"app\",\"game\",\"group\"]},\"item\":{\"type\":\"object\",\"description\":\"must include id\"}}", "kind", "item")),
+            U.D("name", "delete", "description", "Delete a group by id. Apps and games can only be deleted in the SimLaunch dashboard.", "inputSchema", Schema("{\"kind\":{\"type\":\"string\",\"enum\":[\"group\"]},\"id\":{\"type\":\"string\"}}", "kind", "id")),
+            U.D("name", "launch_group", "description", "Start a group's apps in order with their profile args, then its game. Apps already running are left alone unless restart=true. dryRun=true shows exactly what would run without starting anything; elevated steps end with [admin: approved] or [admin: needs approval in the dashboard]. A step that needs approval fails on a real launch: tell the user to launch that group once from the SimLaunch dashboard (you cannot approve it). Waits for the launch to finish and returns the per-step results.", "inputSchema", Schema("{\"group\":{\"type\":\"string\"},\"game\":{\"type\":\"boolean\",\"description\":\"start the game too (default: the group's launchGame)\"},\"restart\":{\"type\":\"boolean\"},\"dryRun\":{\"type\":\"boolean\"}}", "group")),
             U.D("name", "stop_group", "description", "Close the group's apps (gracefully, then force). game=true also closes the game.", "inputSchema", Schema("{\"group\":{\"type\":\"string\"},\"game\":{\"type\":\"boolean\"}}", "group")),
-            U.D("name", "start_app", "description", "Start one app or game by id, optionally with explicit args (replacing its default args).", "inputSchema", Schema("{\"kind\":{\"type\":\"string\",\"enum\":[\"app\",\"game\"]},\"id\":{\"type\":\"string\"},\"args\":{\"type\":\"string\"}}", "id")),
+            U.D("name", "start_app", "description", "Start one app or game by id, optionally with explicit args (replacing its default args). An admin app with args never started from the dashboard fails as not approved: tell the user to start it once from the dashboard.", "inputSchema", Schema("{\"kind\":{\"type\":\"string\",\"enum\":[\"app\",\"game\"]},\"id\":{\"type\":\"string\"},\"args\":{\"type\":\"string\"}}", "id")),
             U.D("name", "stop_app", "description", "Close one app or game by id.", "inputSchema", Schema("{\"kind\":{\"type\":\"string\",\"enum\":[\"app\",\"game\"]},\"id\":{\"type\":\"string\"}}", "id")),
-            U.D("name", "list_app_files", "description", "List the settings/profile files inside an app's configDirs. Paths look like \"<dirIndex>/<relative path>\".", "inputSchema", Schema("{\"app\":{\"type\":\"string\"}}", "app")),
+            U.D("name", "list_app_files", "description", "List the settings/profile files inside an app's configDirs (junctions and symlinks are skipped). Paths look like \"<dirIndex>/<relative path>\".", "inputSchema", Schema("{\"app\":{\"type\":\"string\"}}", "app")),
             U.D("name", "read_app_file", "description", "Read a text settings file of an app (path from list_app_files).", "inputSchema", Schema("{\"app\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"}}", "app", "path")),
             U.D("name", "write_app_file", "description", "Write a text settings file of an app (a .bak copy of the old file is kept). Close the app first if it rewrites its settings on exit.", "inputSchema", Schema("{\"app\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"}}", "app", "path", "content")),
         };
@@ -316,7 +317,10 @@ Config: simlaunch.json next to SimLaunch.exe. API: see docs/DESIGN.md.";
                         "capabilities", U.D("tools", U.D()),
                         "serverInfo", U.D("name", "simlaunch", "version", Program.Version),
                         "instructions", "SimLaunch starts sim-racing helper apps (SimHub, wheelbase tools, CrewChief...) in per-game groups with profile args, then the game. " +
-                            "Use list_groups/status first. To set up a profile: upsert the app (path, args), then upsert a group whose apps entries carry the profile args; verify with launch_group dryRun=true before a real launch. " +
+                            "Use list_groups/status first. You can: create or edit groups (which apps, their profile args, game, color), set names/notes of apps and games, run dry runs, launch/stop groups and apps, and read/write settings files inside an app's configDirs. " +
+                            "You cannot add, delete or change apps, games, settings or configDirs (path, args, admin...): ask the user to do that in the SimLaunch dashboard. " +
+                            "To set up a profile: upsert a group whose apps entries carry the profile args, then verify with launch_group dryRun=true before a real launch. " +
+                            "You cannot approve anything to run as administrator: a dry-run step marked [admin: needs approval in the dashboard], or a launch error 'not approved to run as administrator yet', means the user must launch it once from the dashboard; do not retry. " +
                             "The dashboard (and apps it starts) runs as administrator; the first call may show a UAC prompt if the dashboard is not running.");
                 case "ping": return U.D();
                 case "tools/list": return U.D("tools", Tools);
@@ -359,9 +363,6 @@ Config: simlaunch.json next to SimLaunch.exe. API: see docs/DESIGN.md.";
                             "apps", U.A(g.ContainsKey("apps") ? g["apps"] : null));
                     }).ToArray();
                 case "get_config": return Client.Call("GET", "/api/config");
-                case "set_config":
-                    if (U.O(a.ContainsKey("config") ? a["config"] : null) == null) throw new ApiError("\"config\" must be an object");
-                    return Client.Call("PUT", "/api/config", a["config"]);
                 case "upsert": return Upsert(U.S(a, "kind", ""), U.O(a.ContainsKey("item") ? a["item"] : null));
                 case "delete": return Delete(U.S(a, "kind", ""), need("id"));
                 case "launch_group":

@@ -55,7 +55,7 @@ Then ask:
 - *"Which Simucube profiles do I have? Make the BeamNG group use the Default one."*
 - *"Launch forza."* / *"Stop everything from the forza group, game too."*
 
-Admin rights stay with you: the first time anything starts as administrator, a Windows prompt shows the exact program and arguments, defaulting to **No**, and an agent cannot click it.
+Admin rights stay with you: only a launch from the dashboard can approve something to run as administrator (a Windows prompt shows the exact program and arguments, defaulting to **No**). Agents can launch what you approved, edit groups and profiles, but cannot add or change apps, games or settings.
 
 Full guide, tool list, rules to give your agent and the HTTP API: **[Agentic setup](docs/wiki/Agentic-Setup.md)**. Agents working in this repo: see [`AGENTS.md`](AGENTS.md).
 
@@ -91,7 +91,7 @@ Uses the C# compiler that ships with Windows: no SDK, no downloads. Quit the das
 
 ## Security in one paragraph
 
-The service listens on `127.0.0.1` only and needs a per-run token. Nothing runs as administrator without your one-time OK per exact program and arguments. File access is limited to each app's `configDirs`, with your normal user rights, and every write keeps a `.bak`. `install` only works from a folder that only administrators can change. Details: [Security model](docs/wiki/Security.md).
+The service listens on `127.0.0.1` only and needs a per-run token. Nothing runs as administrator without your one-time OK per exact program and arguments, given in the dashboard; agents and the CLI cannot approve anything or change apps. File access is limited to each app's `configDirs`, with your normal user rights, and every write keeps a `.bak`. `install` only works from a folder that only administrators can change. Details: [Security model](docs/wiki/Security.md).
 
 ## Other platforms
 

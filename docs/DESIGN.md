@@ -28,16 +28,25 @@ agents over a local HTTP API, a CLI, and an MCP server.
 ## Security
 - Server binds 127.0.0.1 only and rejects any `Host` that isn't `127.0.0.1:<port>` / `localhost:<port>`
   (DNS rebinding).
-- Every `/api/*` call except `/api/ping` needs header `X-SimLaunch-Token`. The token is random per
-  run, written to `%LOCALAPPDATA%\SimLaunch\server.json` (with port + pid) for CLI/MCP clients, and
-  injected into the served HTML. A custom header forces a CORS preflight, which is never answered,
-  so web pages cannot call the API.
-- File API is confined to each app's declared `configDirs`; writes keep a `.bak`. When elevated it impersonates
+- Every `/api/*` call except `/api/ping` and `/api/session` needs header `X-SimLaunch-Token`. Two random
+  per-run tokens, two tiers:
+  - **automation** (CLI, MCP, scripts): written to `%LOCALAPPDATA%\SimLaunch\server.json` (with port + pid),
+    never put in a URL. Config saves may change `groups` and only `name`/`notes`/`color` of apps and games
+    (`Core.AutomationEditError`); no `/api/browse`; an elevated start that is not yet approved fails instead
+    of prompting.
+  - **UI**: never on disk or in the HTML. The dashboard opens `/#<one-time code>` (single use, ~2 min); the page
+    trades it via `POST /api/session` for the UI token, kept in `sessionStorage`. Full access, and the only
+    caller that can trigger the approval prompt.
+  A custom header forces a CORS preflight, which is never answered, so web pages cannot call the API. The page
+  has a CSP (`connect-src 'self'`, no external loads) and escapes every config value it renders.
+- File API is confined to each app's declared `configDirs` (`Core.Inside`: no `..`, no absolute paths, no junction
+  or symlink below the root; listings skip them); writes keep a `.bak`. When elevated it impersonates
   explorer's token (`Shell.AsUser`), so it never reaches more than the user could without admin.
-- Trust model: same-user processes are NOT trusted with admin rights. They can read the token and usually edit
+- Trust model: same-user processes are NOT trusted with admin rights. They can read the automation token and usually edit
   `simlaunch.json`, so every elevated start goes through `Core.ExecElevated`: a native Yes/No (UIPI keeps
   non-admin processes from clicking it) keyed by SHA-256 of path, args, working dir and the exe (and .lnk) contents,
-  remembered in `HKLM\SOFTWARE\SimLaunch\Approved`. `Stop` only kills processes in the dashboard's session.
+  remembered in `HKLM\SOFTWARE\SimLaunch\Approved`. The hash is computed on every start while the file is held
+  open (no cache). Only a UI-token call can show the prompt. `Stop` only kills processes in the dashboard's session.
 - `install` refuses unless `Core.HomeWritable()` is null (exe, config and folder changeable only by
   Administrators/SYSTEM/TrustedInstaller, and no parent lets others swap it); an elevated dashboard logs a warning otherwise.
 
@@ -72,10 +81,11 @@ the game.
 ## HTTP API (all JSON; token header required except ping)
 | Method + path | Body / query | Returns |
 |---|---|---|
-| GET `/` | | dashboard HTML (token injected as `<meta name="t">`) |
+| GET `/` | | dashboard HTML (no token in it) |
+| POST `/api/session` | `{code}` (no token) | `{ok, token}` (the UI token), or 401 if the code is unknown, used or expired |
 | GET `/api/ping` | | `{app:"simlaunch",version,pid,admin}` |
 | GET `/api/config` | | the config object |
-| PUT `/api/config` | full config | `{ok}` or `{ok:false,error}`; validated, `.bak` kept |
+| PUT `/api/config` | full config | `{ok}` or `{ok:false,error}`; validated, `.bak` kept. Automation token: groups and app/game `name`/`notes`/`color` only |
 | GET `/api/status` | | `{admin, running:{<appOrGameId>:true}, missing:{<id>:true}, job, log:[{t,level,msg}]}` |
 | POST `/api/launch` | `{group, game?:bool, restart?:bool, dryRun?:bool}` | `{ok, job}` — runs in background |
 | POST `/api/stop` | `{group, game?:bool}` | `{ok, stopped:[ids]}` |
@@ -83,7 +93,7 @@ the game.
 | POST `/api/app/stop` | `{id}` | `{ok}` |
 | POST `/api/game/start` | `{id}` | `{ok}` |
 | POST `/api/game/stop` | `{id}` | `{ok}` |
-| POST `/api/browse` | `{path?}` | `{ok, path}`: native Open dialog on the dashboard's desktop (UI Browse button); `path` null if cancelled |
+| POST `/api/browse` | `{path?}` | `{ok, path}`: native Open dialog on the dashboard's desktop (UI Browse button); `path` null if cancelled. UI token only |
 | POST `/api/open` | | opens the dashboard window |
 | GET `/api/files?app=<id>` | | `{files:[{path,size,mtime}]}` (relative to each configDir, prefixed `<dirIndex>/`) |
 | GET `/api/file?app=<id>&path=<p>` | | text body |
@@ -91,6 +101,7 @@ the game.
 | POST `/api/quit` | | `{ok}` |
 
 `job` = `{group, state:"running"|"done"|"failed", steps:[{id,name,kind:"app"|"game",state:"pending"|"starting"|"started"|"running"|"skipped"|"failed"|"dry-run",detail}]}`.
+A dry-run `detail` of an elevated step ends with `[admin: approved]` or `[admin: needs approval in the dashboard]`.
 
 ## CLI (same exe)
 `SimLaunch.exe [dashboard] | launch <group> [--no-game] [--restart] [--dry-run] | stop <group> |
@@ -100,5 +111,5 @@ CLI commands talk to the running dashboard (starting it if needed).
 ## MCP
 `SimLaunch.exe mcp` = stdio MCP server (JSON-RPC 2.0, newline-delimited). Tools proxy to the HTTP
 API: `list_groups`, `status`, `launch_group`, `stop_group`, `get_config`,
-`set_config`, `upsert` (kind app/game/group, top-level merge), `delete`, `start_app`/`stop_app` (kind app/game), `list_app_files`, `read_app_file`, `write_app_file`.
+`upsert` (kind app/game/group, top-level merge; app/game: name/notes/color only), `delete` (groups), `start_app`/`stop_app` (kind app/game), `list_app_files`, `read_app_file`, `write_app_file`.
 Served by `SimLaunchCli.exe mcp` (console build). Registered for Claude Code in `.mcp.json`.

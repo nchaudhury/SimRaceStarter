@@ -77,10 +77,10 @@ Ask: *"Which SimLaunch groups do I have?"* The agent should call `list_groups` a
 ## SimLaunch
 - Use the `simlaunch` MCP tools. Start with `status`, `list_groups`, `get_config`; read each app's `notes`.
 - Find profile ids in the app's own files with `list_app_files` / `read_app_file` (read-only). Do not invent CLI flags.
-- Change config with `upsert` (top-level merge; arrays like a group's `apps` are replaced whole). Avoid `set_config`.
+- Change config with `upsert` (top-level merge; arrays like a group's `apps` are replaced whole). You can edit groups and app/game names and notes; to add or change an app, game or settings, ask me to do it in the dashboard.
 - Always `launch_group ... dryRun=true` after a change and show me the steps.
 - Never launch, restart or stop real apps or games unless I ask.
-- If a step fails with "not approved", I said No to the admin prompt: do not retry, ask me.
+- If a step is marked "needs approval in the dashboard" or fails with "not approved", ask me to launch it once from the dashboard. Do not retry.
 ```
 
 ## The tools
@@ -90,9 +90,8 @@ Ask: *"Which SimLaunch groups do I have?"* The agent should call `list_groups` a
 | `status` | Which apps and games run or are missing, admin state, last launch with per-step results, recent log. | No |
 | `list_groups` | Groups with their game, apps and profile args. | No |
 | `get_config` | The whole `simlaunch.json`. | No |
-| `upsert` | Create or update one app, game or group (`kind` = `app` \| `game` \| `group`). Merges top-level fields; `null` removes a field. | Config |
-| `delete` | Delete an app, game or group (refused while a group uses it). | Config |
-| `set_config` | Replace the whole config. Prefer `upsert`. | Config |
+| `upsert` | Create or update a group, or set the `name`, `notes`, `color` of an app or game (`kind` = `app` \| `game` \| `group`). Merges top-level fields; `null` removes a field. | Config (groups, names) |
+| `delete` | Delete a group. | Config (groups) |
 | `launch_group` | Start a group. `dryRun=true` only shows the plan. Waits and returns per-step results. | Starts apps (unless dry run) |
 | `stop_group` | Close a group's apps; `game=true` closes the game too. | Stops apps |
 | `start_app` / `stop_app` | One app or game, optionally with explicit args. | Starts/stops |
@@ -107,7 +106,7 @@ Every config change is validated by the service and keeps `simlaunch.json.bak`, 
 - *"What's running right now?"*
 - *"Which Simucube profiles do I have? Make the BeamNG group use the Default one."*
 - *"Add CrewChief to the Assetto Corsa group with the ASSETTO_64BIT game."*
-- *"I installed SimHub on D:. Fix its path and preview every group."*
+- *"Preview every group and tell me which steps I still need to approve."*
 - *"Make an iRacing group like the AC one, with SimHub on IRacing and my MAIN wheelbase profile. Purple card."*
 - *"Preview the ac group."* / *"Launch forza."* / *"Stop everything from the forza group, game too."*
 
@@ -122,9 +121,9 @@ The workflow from `AGENTS.md`, for "set up a Forza drift group with my Simucube 
    - CrewChief: `-game <GAME> -profile "<name>"`, profiles in `Documents\CrewChiefV4\Profiles`.
    - Conspit Link, Hush, EmuWheel: no profile flags. The agent should not invent any.
    - Two similar names: the agent should ask you.
-3. **Write config**: `upsert kind=app` if an app is new or needs `resend`/`notes`; then `upsert kind=group` with `apps: [{id, args}]`.
+3. **Write config**: `upsert kind=group` with `apps: [{id, args}]`. If an app is missing or needs a different path or `resend`, the agent asks you to add or edit it in the dashboard.
 4. **Verify**: `launch_group group=forza-drift dryRun=true`. Every step shows its exe and args; none is `failed`.
-5. **Launch** only if you asked.
+5. **Launch** only if you asked. A step marked `[admin: needs approval in the dashboard]` (a new app or new profile args) fails until you launch the group once from the dashboard and click **Yes**.
 
 The group appears on the dashboard right away, so you can check it there too:
 
@@ -132,13 +131,14 @@ The group appears on the dashboard right away, so you can check it there too:
 
 ## What stays with you
 
-- **Admin rights.** The first time anything starts as administrator, a Windows prompt names the exact program and arguments, and defaults to **No**. An agent cannot click it (Windows blocks non-admin programs from doing so). Change the program or its args and it asks again. See [Security model](Security.md).
+- **Admin rights.** Only a launch from the dashboard can approve something to run as administrator: a Windows prompt names the exact program and arguments, and defaults to **No**. Agents can launch what you approved, nothing new. Change the program or its args and it needs your approval again. See [Security model](Security.md#agents-the-cli-and-scripts).
+- **Apps, games and settings.** Agents can edit groups and names/notes only. Adding an app or changing its path, args, admin flag or `configDirs` is yours, in the dashboard.
 - **Files outside `configDirs`.** The file tools only reach folders listed in an app's `configDirs`, with your normal user rights.
 - **OpenKneeboard settings.** Its author asks tools not to edit them; agents should leave them alone.
 
 ## Without MCP: the HTTP API
 
-Agents that run shell commands but have no MCP can use the CLI (`SimLaunchCli.exe launch <group> --dry-run`, ...) or call the HTTP API directly. The port and a per-run token are in `%LOCALAPPDATA%\SimLaunch\server.json` while SimLaunch runs:
+Agents that run shell commands but have no MCP can use the CLI (`SimLaunchCli.exe launch <group> --dry-run`, ...) or call the HTTP API directly. The port and a per-run automation token (same limits as the MCP tools) are in `%LOCALAPPDATA%\SimLaunch\server.json` while SimLaunch runs:
 
 ```powershell
 $s = Get-Content "$env:LOCALAPPDATA\SimLaunch\server.json" -Raw | ConvertFrom-Json

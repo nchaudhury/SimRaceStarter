@@ -28,6 +28,12 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & "$env:RUNNER_TEMP\wt.exe"; exit $LASTEXITCODE
 
+      - name: Automation limits and file confinement test
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /main:SimLaunch.SecurityTest "/out:$env:RUNNER_TEMP\st.exe" /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll src\*.cs tests\SecurityTest.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:RUNNER_TEMP\st.exe"; exit $LASTEXITCODE
+
       - name: Lone exe test (what a user who downloads only SimLaunch.exe gets)
         run: |
           $d = New-Item -ItemType Directory "$env:RUNNER_TEMP\fresh"
