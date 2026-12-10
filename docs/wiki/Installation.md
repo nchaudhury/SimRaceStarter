@@ -33,7 +33,7 @@ The sample paths probably do not match your PC. Open the **Apps** tab and click 
 
 ![The Apps tab lists every app and game with its path and rights](images/apps-tab.png)
 
-Then build a group per game: see [Groups and profiles](Groups-and-Profiles.md). Or let an agent do all of this: [Agentic setup](Agentic-Setup.md).
+Then build a group per game: see [Groups and profiles](Groups-and-Profiles.md). Or let an agent build the groups and profiles: [Agentic setup](Agentic-Setup.md). Apps and games are yours to add here; agents cannot add or change them.
 
 Before the first real launch, click **Preview** on a card. It shows the exact program and arguments each step would use and starts nothing.
 

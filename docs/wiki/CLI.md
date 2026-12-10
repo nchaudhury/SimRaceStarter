@@ -4,6 +4,8 @@
 
 Every command talks to the running service and starts it if needed (a UAC prompt, unless you ran `install`).
 
+The CLI cannot approve anything to run as administrator, and cannot add or change apps, games or settings. A step that runs as administrator must have been launched once from the dashboard with that exact program and args; until then `launch` fails it with *not approved to run as administrator yet*, and `--dry-run` marks it `[admin: needs approval in the dashboard]`. The same goes for the Start Menu group shortcuts and Stream Deck buttons below.
+
 ## Commands
 
 ```text
@@ -77,7 +79,7 @@ Done racing, close everything including the game:
 "C:\Program Files\SimLaunch\SimLaunch.exe" launch forza-drift
 ```
 
-Use `SimLaunch.exe` here, not `SimLaunchCli.exe`, so no console window flashes.
+Use `SimLaunch.exe` here, not `SimLaunchCli.exe`, so no console window flashes. Launch the group once from the dashboard first, so its admin steps are approved.
 
 ## HTTP API
 
