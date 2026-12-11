@@ -54,7 +54,7 @@ What is running:
 
 ```text
 > SimLaunchCli.exe status
-SimLaunch 0.1.0  [NOT administrator]
+SimLaunch 0.3.0  [NOT administrator]
   -        SimHub
   -        Simucube Tuner
   -        Conspit Link

@@ -12,14 +12,14 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("SimLaunch")]
 [assembly: AssemblyProduct("SimLaunch")]
 [assembly: AssemblyDescription("Sim racing app launcher")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
 
 namespace SimLaunch
 {
     static class Program
     {
-        public const string Version = "0.1.0";
+        public const string Version = "0.3.0";
         public static readonly string ExePath = Assembly.GetEntryAssembly().Location;
         public static readonly string BaseDir = Path.GetDirectoryName(ExePath);
         /// The windowed build. SimLaunchCli.exe (console build of the same code) hands dashboard work to it.
