@@ -1,14 +1,41 @@
-# SimLaunch
+# SimLaunch: one-click sim racing launcher for Windows
 
-**One click starts your sim-racing helper apps with the right profile for each game, then the game.**
+**Start SimHub, Simucube Tuner, CrewChief and your other sim-racing apps with the right profile for each game, then the game itself. One click, or one sentence to Claude.**
 
-SimHub on the right game, Simucube Tuner on the right wheelbase profile, Conspit Link, CrewChief, ... then Forza, Assetto Corsa or BeamNG. One card per game, one click. Or ask Claude: it can set up and run SimLaunch through its built-in MCP server.
+SimLaunch (repo: SimRaceStarter) is a free, open-source sim racing app launcher and profile switcher for Windows. Make one card per game, for example Assetto Corsa, iRacing, BeamNG.drive or Forza Horizon, tick the helper apps it needs, pick a SimHub game and a wheelbase (force feedback) profile, and launch it all in order. It has a dashboard, a command line and a built-in MCP server, so Claude or another AI agent can set it up and run it for you.
 
-![SimLaunch dashboard](docs/wiki/images/dashboard-grid.png)
+![SimLaunch dashboard: one launch card per sim racing game](docs/wiki/images/dashboard-grid.png)
 
-Windows 10/11 · .NET Framework 4.8 (built in) · no installer, no dependencies.
+Windows 10/11 · .NET Framework 4.8 (built in) · no installer, no dependencies · MIT license.
 
 **📖 [Read the wiki](docs/wiki/Home.md)**: [Installation](docs/wiki/Installation.md) · [Dashboard tour](docs/wiki/Dashboard-Tour.md) · [Groups and profiles](docs/wiki/Groups-and-Profiles.md) · [Configuration](docs/wiki/Configuration.md) · [Command line](docs/wiki/CLI.md) · [Agentic setup](docs/wiki/Agentic-Setup.md) · [Security](docs/wiki/Security.md) · [Troubleshooting](docs/wiki/Troubleshooting.md)
+
+## Features
+
+- **One click per game**: a group starts your helper apps in order, with a delay between them, then the game.
+- **Per-game profiles**: switch the Simucube Tuner wheelbase profile, the SimHub game, the CrewChief game and profile, or a Content Manager race preset. SimHub and Simucube Tuner switch in place if they are already running.
+- **Preview before launch**: see the exact program and arguments of every step without starting anything.
+- **Stop a group**: close everything a group started, the game too if you want.
+- **Any game launcher**: start a game from its exe, a `steam://rungameid/<id>` link or a Microsoft Store / Xbox app (`shell:AppsFolder`) id.
+- **Dashboard, tray icon, CLI and Start Menu shortcuts**: script launches from a terminal or a Stream Deck button.
+- **AI agent ready**: a built-in MCP server lets Claude, Codex or another agent find your profile ids, build groups, preview and launch them.
+- **Safe by default**: listens on `127.0.0.1` only, nothing runs as administrator without your OK, file access limited to each app's settings folders.
+- **Tiny and portable**: one exe and one JSON file, built with the C# compiler that ships with Windows.
+
+## Supported apps and sims
+
+**Helper apps.** Any Windows program can be added as an app. These have per-game profile switching from outside the app:
+
+| App | What SimLaunch can select |
+|---|---|
+| Simucube Tuner (Simucube 2 / 3 wheelbases) | Wheelbase profile |
+| SimHub (dashboards, bass shakers, LEDs) | Game |
+| CrewChief V4 (spotter and race engineer) | Game and profile |
+| Content Manager (Assetto Corsa) | Quick Drive race preset |
+
+Conspit Link 2.0, Hush, Forza EmuWheel and others, such as MOZA Pit House, Fanatec App or Logitech G HUB, are started with their own settings and their own game detection. Details for each app: [`docs/research-app-catalog.md`](docs/research-app-catalog.md).
+
+**Sims.** Any game you can start from an exe, Steam or the Microsoft Store. The research catalog lists launch ids and process names for Assetto Corsa, Assetto Corsa Competizione, Assetto Corsa EVO, iRacing, Le Mans Ultimate, rFactor 2, Automobilista 2, BeamNG.drive, EA SPORTS WRC, DiRT Rally 2.0, F1 24 and F1 25, Forza Horizon 4, 5 and 6, Forza Motorsport, RaceRoom and Richard Burns Rally.
 
 ## Download
 
@@ -69,7 +96,7 @@ SimLaunchCli.exe status | groups | config | open | quit | install | uninstall | 
 
 More: [Command line](docs/wiki/CLI.md).
 
-## Which apps can switch profile
+## Profile arguments per app
 
 | App | From the command line | Args |
 |---|---|---|
